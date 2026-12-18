@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c0c0e">
+<meta name="color-scheme" content="dark light">
+<style>html,body{margin:0;height:100%;background:#0c0c0e}[hidden]{display:none!important}img{max-width:100%}</style>
+<title>Pocket Money Manager</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+<style>
+  /* Layout: single phone-width column, centered on desktop; sticky header, scrolling view, fixed bottom nav. */
+  :root {
+    --bg: #0c0c0e;
+    --surface: #161618;
+    --surface-2: #222226;
+    --line: #2d2d33;
+    --fg: #ffffff;
+    --muted: #8e8e98;
+    --in: #22c55e;
+    --out: #ef4444;
+    --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --fg-inv: #111111;
+    color-scheme: dark;
+  }
+  :root.home-light {
+    --bg: #fafafa; --surface: #f0f0f1; --surface-2: #e6e6e8; --line: #e4e4e7; --fg: #0e0e10; --muted: #74747e; --fg-inv: #ffffff;
+    color-scheme: light;
+  }
+  body { transition: background-color .25s; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+  #root { height: 100%; }
+  .num { font-variant-numeric: tabular-nums; font-family: var(--font-display); letter-spacing: -0.01em; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .scroll { scrollbar-width: none; }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
+  input, select, button { font-family: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
+  .glow-red .recharts-area-curve { stroke-opacity: 1; }
+  .glow-red, .glow-green { contain: layout paint; }
+  input.outline-none:focus-visible { outline: none; }
+  html, body { overscroll-behavior: none; }
+  button, [role="button"], input, select, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  .tx-in { animation: txin .22s ease-out both; content-visibility: auto; contain-intrinsic-size: auto 76px; }
+  @keyframes txin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .amt-ch { display: inline-block; white-space: pre; animation: amtin .22s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes amtin { from { opacity: 0; transform: translateY(14px) scale(.85); filter: blur(7px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  .key-btn { transition: transform .12s cubic-bezier(.3,.7,.4,1.4), filter .12s, background-color .25s, color .25s, box-shadow .25s; }
+  .key-btn:active { transform: scale(.9); filter: brightness(1.3); }
+  .key-btn.key-light:active { filter: brightness(.8); }
+  .tap-btn { transition: transform .12s, background-color .2s, border-color .2s; }
+  .tap-btn:active { transform: scale(.92); }
+  .skeleton { background: var(--surface-2); opacity: .5; border-radius: 16px; animation: skel 1s ease-in-out infinite alternate; }
+  @keyframes skel { from { opacity: .3; } to { opacity: .55; } }
+  .overflow-x-auto { touch-action: pan-x pan-y; }
+  .recharts-text { fill: var(--muted); font-size: 11px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+</head>
+<body>
+<div id="root"></div>
+
+
+
+<script src="vendor/react.js"></script>
+<script src="vendor/react-dom.js"></script>
+<script src="vendor/prop-types.js"></script>
+<script src="vendor/react-is.js"></script>
+<script src="vendor/recharts.js"></script>
+<script src="vendor/framer-motion.js"></script>
+<script src="app.js"></script>
+<script src="native.js"></script>
+
+</body>
+</html>

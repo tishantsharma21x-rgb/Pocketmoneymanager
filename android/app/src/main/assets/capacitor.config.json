@@ -1,0 +1,11 @@
+{
+	"appId": "com.pocketmoney.manager",
+	"appName": "Pocket Money Manager",
+	"webDir": "www",
+	"backgroundColor": "#0c0c0e",
+	"android": {
+		"adjustMarginsForEdgeToEdge": "force",
+		"allowMixedContent": false
+	},
+	"plugins": {}
+}

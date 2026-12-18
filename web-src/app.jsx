@@ -1,0 +1,1246 @@
+const { useState, useMemo, useEffect, useRef } = React;
+const R = window.Recharts;
+const FM = window.Motion || window.FramerMotion || {};
+const motion = FM.motion || new Proxy({}, { get: (_, tag) => React.forwardRef(({ initial, animate, exit, transition, whileTap, layout, layoutId, variants, ...p }, ref) => React.createElement(tag, { ...p, ref })) });
+const AnimatePresence = FM.AnimatePresence || (({ children }) => children);
+const useMotionValue = FM.useMotionValue || (v => ({ get: () => v, set() {} }));
+const useTransform = FM.useTransform || (() => 0);
+const useDragControls = FM.useDragControls || (() => ({ start() {} }));
+const animateMV = FM.animate || ((mv, to, o = {}) => { mv.set(to); o.onComplete && o.onComplete(); });
+
+/* ---------- constants ---------- */
+const CATS = {
+  Food:          { type: "out", color: "#f97316", icon: "fork" },
+  Rent:          { type: "out", color: "#a78bfa", icon: "home" },
+  Transport:     { type: "out", color: "#38bdf8", icon: "car" },
+  Shopping:      { type: "out", color: "#f472b6", icon: "bag" },
+  Bills:         { type: "out", color: "#facc15", icon: "bolt" },
+  Entertainment: { type: "out", color: "#fb7185", icon: "film" },
+  Health:        { type: "out", color: "#2dd4bf", icon: "heart" },
+  Other:         { type: "out", color: "#94a3b8", icon: "dots" },
+  Salary:        { type: "in",  color: "#22c55e", icon: "wallet" },
+  Freelance:     { type: "in",  color: "#4ade80", icon: "laptop" },
+  Investments:   { type: "in",  color: "#34d399", icon: "trend" },
+  Gift:          { type: "in",  color: "#86efac", icon: "gift" },
+};
+const OUT_CATS = Object.keys(CATS).filter(k => CATS[k].type === "out");
+const IN_CATS = Object.keys(CATS).filter(k => CATS[k].type === "in");
+const KEY = "paisa.v1";
+
+/* ---------- icons ---------- */
+const P = {
+  fork: "M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M17 3c-2 1.5-3 4-3 7h3v11",
+  home: "M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6",
+  car: "M5 16l1.5-6h11L19 16M4 16h16v3H4zM7 19v2M17 19v2",
+  bag: "M6 8h12l1 12H5zM9 8a3 3 0 0 1 6 0",
+  bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
+  film: "M4 5h16v14H4zM8 5v14M16 5v14M4 10h4M16 10h4M4 14h4M16 14h4",
+  heart: "M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
+  wallet: "M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-3v3M16 14h2",
+  laptop: "M5 6h14v9H5zM2 19h20",
+  trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  gift: "M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0",
+  plus: "M12 5v14M5 12h14",
+  down: "M7 7l10 10M17 9v8H9",
+  up: "M7 17L17 7M9 7h8v8",
+  home2: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  calc: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01",
+  cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  chart: "M5 20V10M12 20V4M19 20v-7",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
+  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.7a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z",
+  back: "M4 12h16M4 12l5-5M4 12l5 5M16 6l4 6-4 6",
+  close: "M6 6l12 12M18 6L6 18",
+};
+const Icon = ({ name, size = 20, stroke = 1.8, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d={P[name]} /></svg>
+);
+
+/* ---------- date helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const todayIso = () => iso(new Date());
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const prettyDate = s => { const d = parse(s); return `${pad(d.getDate())} ${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()}`; };
+const longDate = s => { const d = parse(s); return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }); };
+
+/* ---------- sample data ---------- */
+function makeSample() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rint = (a, b) => Math.round(a + rnd() * (b - a));
+  const now = new Date(); const tIso = iso(now); const out = [];
+  let id = 1;
+  const add = (date, type, category, amount, note) => { if (date <= tIso) out.push({ id: "s" + id++, date, type, category, amount, note }); };
+  for (let m = 11; m >= 0; m--) {
+    const base = new Date(now.getFullYear(), now.getMonth() - m, 1);
+    const Y = base.getFullYear(), M = base.getMonth();
+    const D = d => iso(new Date(Y, M, d));
+    const dim = new Date(Y, M + 1, 0).getDate();
+    add(D(1), "in", "Salary", 92000 + (m % 3) * 1500, "Monthly salary");
+    if (m % 2 === 0) add(D(rint(12, 20)), "in", "Freelance", rint(9000, 22000), "Design project payout");
+    if (m % 4 === 1) add(D(rint(8, 14)), "in", "Investments", rint(2500, 6500), "Mutual fund dividend");
+    if (m === 2) add(D(18), "in", "Gift", 5000, "Birthday gift");
+    add(D(3), "out", "Rent", 24000, "Flat rent");
+    add(D(6), "out", "Bills", rint(1800, 2900), "Electricity bill");
+    add(D(8), "out", "Bills", 799, "Broadband");
+    add(D(9), "out", "Bills", 399, "Mobile recharge");
+    for (let k = 0; k < 6; k++) add(D(rint(2, dim)), "out", "Food", rint(180, 1400), ["Swiggy dinner","Grocery run","Lunch with team","Chai and snacks","Zomato order","Weekend brunch"][k]);
+    for (let k = 0; k < 4; k++) add(D(rint(2, dim)), "out", "Transport", rint(90, 650), ["Uber to office","Metro card top-up","Auto fare","Petrol"][k]);
+    add(D(rint(10, dim)), "out", "Shopping", rint(900, 4800), "Clothes and accessories");
+    if (m % 2 === 1) add(D(rint(10, dim)), "out", "Entertainment", rint(250, 1200), "Movie night");
+    add(D(5), "out", "Entertainment", 199, "Streaming subscription");
+    if (m % 3 === 0) add(D(rint(10, dim)), "out", "Health", rint(400, 2200), "Pharmacy");
+  }
+  const ago = n => { const d = new Date(now); d.setDate(d.getDate() - n); return iso(d); };
+  const recent = [[0, "Food", 340, "Lunch at cafe"], [1, "Transport", 220, "Uber to office"], [1, "Food", 780, "Dinner with friends"], [2, "Shopping", 1850, "Headphones case"], [3, "Food", 420, "Grocery top-up"], [4, "Entertainment", 650, "Concert tickets"], [5, "Transport", 310, "Metro and auto"], [6, "Food", 560, "Weekend brunch"]];
+  recent.forEach(([n, c, a, note]) => add(ago(n), "out", c, a, note));
+  add(ago(2), "in", "Freelance", 14500, "Logo project payout");
+  add(ago(5), "in", "Investments", 3200, "Dividend credit");
+  return out;
+}
+
+/* ---------- calc ---------- */
+function evaluate(expr) {
+  let e = expr.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/\s+/g, "");
+  e = e.replace(/[+\-*/.]+$/, "");
+  if (!e || !/^[0-9+\-*/.]+$/.test(e)) return null;
+  const toks = e.match(/\d+\.?\d*|\.\d+|[+\-*/]/g);
+  if (!toks || toks.join("") !== e) return null;
+  let i = 0;
+  const num = () => {
+    let sign = 1;
+    while (toks[i] === "-" || toks[i] === "+") { if (toks[i] === "-") sign = -sign; i++; }
+    const t = toks[i++];
+    if (t === undefined || /^[+\-*/]$/.test(t)) return NaN;
+    return sign * parseFloat(t);
+  };
+  const term = () => { let v = num(); while (toks[i] === "*" || toks[i] === "/") { const o = toks[i++]; const r = num(); v = o === "*" ? v * r : v / r; } return v; };
+  let v = term();
+  while (toks[i] === "+" || toks[i] === "-") { const o = toks[i++]; const r = term(); v = o === "+" ? v + r : v - r; }
+  if (i !== toks.length || !Number.isFinite(v)) return null;
+  return Math.round(v * 100) / 100;
+}
+
+/* ---------- app ---------- */
+/* ---------- swipe back ---------- */
+const THEME_DARK = { "--bg": "#0c0c0e", "--surface": "#161618", "--surface-2": "#222226", "--line": "#2d2d33", "--fg": "#ffffff", "--muted": "#8e8e98", "--fg-inv": "#111111" };
+const THEME_LIGHT = { "--bg": "#fafafa", "--surface": "#f0f0f1", "--surface-2": "#e6e6e8", "--line": "#e4e4e7", "--fg": "#0e0e10", "--muted": "#74747e", "--fg-inv": "#ffffff" };
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const SPRING = { type: "spring", stiffness: 420, damping: 40, mass: 0.9 };
+const BLOCK = "input,select,textarea,.overflow-x-auto,[data-no-swipe]";
+
+/* Slides the top screen right with the finger. The previous screen sits underneath, moves
+   at 30% speed (parallax), is dimmed, and brightens as the top screen leaves. */
+function SwipeBack({ canGoBack, onBack, renderPrev, prevStyle, topStyle, children }) {
+  const x = useMotionValue(0);
+  const controls = useDragControls();
+  const [peek, setPeek] = useState(false);
+  const track = useRef(null);
+  const dragged = useRef(false);
+  const animating = useRef(false);
+  const W = () => Math.max(window.innerWidth, 1);
+
+  const prevX = useTransform(x, v => -0.3 * W() * (1 - clamp01(v / W())));
+  const dim = useTransform(x, v => 0.45 * (1 - clamp01(v / W())));
+  const shadow = useTransform(x, v => clamp01(v / 40));
+
+  const begin = e => { setPeek(true); controls.start(e); };
+  // A press that never turned into a real drag (a plain tap) must not leave the layer armed or block clicks.
+  useEffect(() => {
+    const settle = () => setTimeout(() => { if (!dragged.current && !animating.current) { setPeek(false); } track.current = null; }, 140);
+    window.addEventListener("pointerup", settle); window.addEventListener("pointercancel", settle);
+    return () => { window.removeEventListener("pointerup", settle); window.removeEventListener("pointercancel", settle); };
+  }, []);
+  const onPointerDown = e => {
+    if (!canGoBack || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.target.closest && e.target.closest(BLOCK)) return;
+    track.current = { x: e.clientX, y: e.clientY, decided: false };
+  };
+  const onPointerMove = e => {
+    const t = track.current; if (!t || t.decided) return;
+    const dx = e.clientX - t.x, dy = e.clientY - t.y;
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    t.decided = true;
+    if (dx > 0 && dx > Math.abs(dy) * 1.6) begin(e);
+  };
+  const endTrack = () => { track.current = null; };
+
+  const finish = (_, info) => {
+    const w = W(), cur = x.get();
+    const complete = cur > w * 0.35 || (info.velocity.x > 300 && cur > 24);
+    animating.current = true;
+    if (complete) {
+      animateMV(x, w, { ...SPRING, velocity: info.velocity.x, onComplete: () => {
+        ReactDOM.flushSync(() => { onBack(); setPeek(false); });
+        x.set(0); animating.current = false;
+      } });
+    } else {
+      animateMV(x, 0, { ...SPRING, velocity: info.velocity.x, onComplete: () => { setPeek(false); animating.current = false; } });
+    }
+    setTimeout(() => { dragged.current = false; }, 60);
+  };
+
+  return (
+    <>
+      {peek && renderPrev && (
+        <motion.div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden pointer-events-none" style={{ x: prevX, background: "var(--bg)", color: "var(--fg)", ...prevStyle }}>
+          {renderPrev()}
+          <motion.div className="absolute inset-0" style={{ background: "#000", opacity: dim }} />
+        </motion.div>
+      )}
+      <motion.div
+        className="fixed inset-0 z-10"
+        drag={canGoBack ? "x" : false} dragListener={false} dragControls={controls}
+        dragConstraints={{ left: 0, right: typeof window !== "undefined" ? window.innerWidth : 400 }} dragElastic={0} dragMomentum={false}
+        onDragStart={() => { dragged.current = true; }}
+        onDragEnd={finish}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endTrack} onPointerCancel={endTrack}
+        onClickCapture={e => { if (dragged.current) { e.stopPropagation(); e.preventDefault(); } }}
+        style={{ x, touchAction: "pan-y", userSelect: peek ? "none" : undefined, WebkitUserSelect: peek ? "none" : undefined, background: "var(--bg)", color: "var(--fg)", ...topStyle }}>
+        <motion.div aria-hidden="true" className="absolute top-0 bottom-0 right-full w-10 pointer-events-none" style={{ opacity: shadow, background: "linear-gradient(to left, rgba(0,0,0,.38), rgba(0,0,0,.12) 45%, rgba(0,0,0,0))" }} />
+        {children}
+      </motion.div>
+      {canGoBack && <div aria-hidden="true" className="fixed left-0 top-0 bottom-0 w-4 z-30" style={{ touchAction: "none" }} onPointerDown={e => { if (e.pointerType === "mouse" && e.button !== 0) return; begin(e); }} />}
+    </>
+  );
+}
+
+/* ---------- cloud backup (built-in db capability, private to each person) ---------- */
+const claudeUse = name => (window.claude && window.claude.use ? window.claude.use(name) : Promise.resolve(null));
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+const CHUNK = 400;
+function useCloud(applyRemote) {
+  const [c, setC] = useState({ status: "loading", savedAt: null, hasBackup: false, busy: "", msg: "" });
+  const ref = useRef({ db: null, uid: null });
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const [db, user] = await withTimeout(Promise.all([claudeUse("db"), claudeUse("user")]), 12000);
+        if (!db || !user) throw new Error("none");
+        const uid = await user.id();
+        let canWrite = true; try { canWrite = (await user.can("data.write")) !== false; } catch {}
+        ref.current = { db, uid };
+        const snap = await withTimeout(db.doc(`data/users/${uid}/backup`).get(), 10000);
+        if (dead) return;
+        const d = snap.exists ? snap.data() : null;
+        setC({ status: canWrite ? "ready" : "readonly", savedAt: d ? d.savedAt : null, hasBackup: !!d, busy: "", msg: "" });
+      } catch { if (!dead) setC(x => ({ ...x, status: "unavailable" })); }
+    })();
+    return () => { dead = true; };
+  }, []);
+  const save = async st => {
+    const { db, uid } = ref.current; if (!db) return false;
+    setC(x => ({ ...x, busy: "save", msg: "" }));
+    try {
+      const chunks = []; for (let i = 0; i < st.txs.length; i += CHUNK) chunks.push(st.txs.slice(i, i + CHUNK));
+      for (let i = 0; i < chunks.length; i++) await db.doc(`data/users/${uid}/backup_c${i}`).set({ txs: chunks[i] });
+      const savedAt = Date.now();
+      await db.doc(`data/users/${uid}/backup`).set({ savedAt, chunks: chunks.length, count: st.txs.length, currency: st.currency, rate: st.rate, opening: st.opening || 0, version: 1 });
+      setC(x => ({ ...x, savedAt, hasBackup: true, busy: "", msg: "Saved to your cloud." }));
+      return true;
+    } catch { setC(x => ({ ...x, busy: "", msg: "Could not save. Check your connection and try again." })); return false; }
+  };
+  const restore = async () => {
+    const { db, uid } = ref.current; if (!db) return false;
+    setC(x => ({ ...x, busy: "restore", msg: "" }));
+    try {
+      const meta = await db.doc(`data/users/${uid}/backup`).get();
+      if (!meta.exists) { setC(x => ({ ...x, busy: "", hasBackup: false, msg: "No backup found yet." })); return false; }
+      const m = meta.data(); let txs = [];
+      for (let i = 0; i < m.chunks; i++) { const ch = await db.doc(`data/users/${uid}/backup_c${i}`).get(); if (!ch.exists) throw new Error("missing"); txs = txs.concat(ch.data().txs); }
+      applyRemote({ txs, currency: m.currency || "INR", rate: m.rate || 85, opening: m.opening || 0 });
+      setC(x => ({ ...x, busy: "", savedAt: m.savedAt, msg: `Restored ${txs.length} transactions.` }));
+      return true;
+    } catch { setC(x => ({ ...x, busy: "", msg: "Could not restore. Your current data was not changed." })); return false; }
+  };
+  return [c, save, restore];
+}
+
+function DeviceBackup({ exportJson, importJson }) {
+  const [msg, setMsg] = useState(null);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const say = (t, ok) => setMsg({ t, ok });
+  const copy = async () => {
+    const j = exportJson();
+    try { await navigator.clipboard.writeText(j); say("Backup copied. Paste it into a note or message to keep it safe.", true); }
+    catch { setText(j); setOpen(true); say("Select and copy the text below to keep it safe.", true); }
+  };
+  const restore = () => { if (importJson(text)) { say("Restored from your backup.", true); setText(""); setOpen(false); } else say("That doesn't look like a Pocket Money Manager backup.", false); };
+  const btn = { background: "var(--surface-2)", border: "1px solid var(--line)", color: "var(--fg)" };
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>Your data is kept on this device. To keep a safe copy or move to a new phone, copy a backup and paste it somewhere safe. To restore, paste it back here.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={copy} className="rounded-2xl py-2.5 text-sm font-semibold" style={{ background: "var(--in)", color: "#052e12" }}>Copy backup</button>
+        <button onClick={() => { setOpen(!open); setMsg(null); }} className="rounded-2xl py-2.5 text-sm font-semibold" style={btn}>{open ? "Cancel" : "Restore"}</button>
+      </div>
+      {open && (
+        <>
+          <label htmlFor="bk-text" className="sr-only">Backup text</label>
+          <textarea id="bk-text" value={text} onChange={e => setText(e.target.value)} rows={4} placeholder="Paste your backup here" className="w-full rounded-2xl p-3 text-xs outline-none resize-none" style={{ background: "var(--bg)", color: "var(--fg)", border: "1px solid var(--line)" }} />
+          <button onClick={restore} disabled={!text.trim()} className="rounded-2xl py-2.5 text-sm font-semibold disabled:opacity-40" style={{ background: "var(--out)", color: "#fff" }}>Replace my data with this backup</button>
+        </>
+      )}
+      {msg && <p role="status" className="text-xs" style={{ color: msg.ok ? "var(--in)" : "var(--out)" }}>{msg.t}</p>}
+    </div>
+  );
+}
+
+function CloudPanel({ cloud, onSave, onRestore, autoSync, setAutoSync, exportJson, importJson }) {
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => { if (!confirm) return; const t = setTimeout(() => setConfirm(false), 4000); return () => clearTimeout(t); }, [confirm]);
+  const when = cloud.savedAt ? new Date(cloud.savedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null;
+  const note = t => <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>{t}</p>;
+  if (cloud.status === "loading") return note("Connecting to your cloud…");
+  if (cloud.status === "unavailable") return <DeviceBackup exportJson={exportJson} importJson={importJson} />;
+  if (cloud.status === "readonly") return note("You have view-only access to this app, so backups can't be saved to the cloud.");
+  const busy = cloud.busy;
+  const btn = { background: "var(--surface-2)", border: "1px solid var(--line)", color: "var(--fg)" };
+  return (
+    <div className="flex flex-col gap-3">
+      {note(when ? `Last backup: ${when}. Only you can see it.` : "No backup yet. Save one so your data is safe if you switch device or clear your browser.")}
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={onSave} disabled={!!busy} className="rounded-2xl py-2.5 text-sm font-semibold disabled:opacity-60" style={{ background: "var(--in)", color: "#052e12" }}>{busy === "save" ? "Saving…" : "Save to cloud"}</button>
+        <button onClick={() => (confirm ? (setConfirm(false), onRestore()) : setConfirm(true))} disabled={!!busy || !cloud.hasBackup} className="rounded-2xl py-2.5 text-sm font-semibold disabled:opacity-40" style={confirm ? { background: "var(--out)", color: "#fff" } : btn}>{busy === "restore" ? "Restoring…" : confirm ? "Tap to replace" : "Restore"}</button>
+      </div>
+      {confirm && note("Restoring replaces the data on this device with your last cloud backup.")}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm">Auto-save changes<span className="block text-xs" style={{ color: "var(--muted)" }}>Backs up a few seconds after each change</span></span>
+        <button role="switch" aria-checked={autoSync} aria-label="Auto-save to cloud" onClick={() => setAutoSync(!autoSync)} className="relative h-7 w-12 shrink-0 rounded-full transition-colors" style={{ background: autoSync ? "var(--in)" : "var(--line)" }}>
+          <span className="absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all" style={{ left: autoSync ? 22 : 2 }} />
+        </button>
+      </div>
+      {cloud.msg && <p role="status" className="text-xs" style={{ color: /Could not|No backup/.test(cloud.msg) ? "var(--out)" : "var(--in)" }}>{cloud.msg}</p>}
+    </div>
+  );
+}
+
+/* ---------- welcome window ---------- */
+function Onboarding({ currency, setCurrency, rate, hasOwn, cloud, onDone, onRestore }) {
+  const [amt, setAmt] = useState("");
+  const [mode, setMode] = useState("fresh");
+  const sym = currency === "INR" ? "₹" : "$";
+  const quick = currency === "INR" ? [5000, 25000, 100000] : [100, 500, 2000];
+  const n = parseFloat(String(amt).replace(/,/g, ""));
+  const submit = () => onDone({ opening: Number.isFinite(n) && n > 0 ? (currency === "USD" ? n * rate : n) : 0, fresh: !hasOwn && mode === "fresh" });
+  const dark = { ...THEME_DARK };
+  return (
+    <motion.div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "rgba(0,0,0,.72)", backdropFilter: "blur(6px)", paddingBottom: "max(12px, env(safe-area-inset-bottom, 0px))" }}>
+      <motion.div role="dialog" aria-modal="true" aria-label="Welcome" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: "spring", stiffness: 340, damping: 32 }}
+        className="w-full max-w-md max-h-full overflow-y-auto scroll rounded-[32px] p-6 border" style={{ ...dark, background: "var(--surface)", color: "var(--fg)", borderColor: "var(--line)" }}>
+        <span className="h-12 w-12 rounded-full grid place-items-center text-white" style={{ background: "linear-gradient(135deg,#22c55e,#14532d)" }}><Icon name="wallet" size={22} /></span>
+        <h2 className="text-2xl font-bold mt-4" style={{ fontFamily: "var(--font-display)" }}>Welcome to Pocket Money Manager</h2>
+        <p className="text-sm mt-1.5" style={{ color: "var(--muted)" }}>How much money is in your wallet right now? This is your starting balance. You can change it later in settings.</p>
+        <div className="flex p-1 rounded-full border mt-5 w-fit" style={{ background: "var(--bg)", borderColor: "var(--line)" }} role="group" aria-label="Currency">
+          {[["INR", "₹ INR"], ["USD", "$ USD"]].map(([c, l]) => <button key={c} onClick={() => setCurrency(c)} aria-pressed={currency === c} className="px-3.5 py-1.5 rounded-full text-xs font-semibold" style={{ background: currency === c ? "#fff" : "transparent", color: currency === c ? "#111" : "var(--muted)" }}>{l}</button>)}
+        </div>
+        <label htmlFor="ob-amt" className="sr-only">Starting wallet balance</label>
+        <div className="flex items-center gap-2 mt-3 rounded-[22px] px-4" style={{ background: "var(--bg)", border: "1px solid var(--line)" }}>
+          <span className="num text-3xl" style={{ color: "var(--muted)" }}>{sym}</span>
+          <input id="ob-amt" autoFocus inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value.replace(/[^0-9.,]/g, ""))} onKeyDown={e => e.key === "Enter" && submit()} placeholder="0" className="num flex-1 min-w-0 bg-transparent py-4 text-4xl font-bold outline-none" />
+        </div>
+        <div className="flex gap-2 mt-3 flex-wrap">
+          {quick.map(q => <button key={q} onClick={() => setAmt(String(q))} className="rounded-full px-3 py-1.5 text-xs border" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>{sym}{q.toLocaleString(currency === "INR" ? "en-IN" : "en-US")}</button>)}
+        </div>
+        {!hasOwn && (
+          <div className="mt-5">
+            <p className="text-xs mb-2" style={{ color: "var(--muted)" }}>Transactions</p>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Starting data">
+              {[["fresh", "Start fresh", "An empty history"], ["sample", "Explore with samples", "A year of example entries"]].map(([m, t, d]) => (
+                <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className="text-left rounded-2xl p-3 border" style={{ background: mode === m ? "var(--surface-2)" : "transparent", borderColor: mode === m ? "var(--in)" : "var(--line)" }}>
+                  <p className="text-sm font-semibold">{t}</p><p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>{d}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <button onClick={submit} className="mt-6 w-full rounded-full py-3.5 text-base font-semibold" style={{ background: "var(--in)", color: "#052e12" }}>Start tracking</button>
+        {cloud.status === "ready" && cloud.hasBackup && (
+          <button onClick={onRestore} disabled={!!cloud.busy} className="mt-3 w-full rounded-full py-3 text-sm font-medium border disabled:opacity-60" style={{ borderColor: "var(--line)" }}>{cloud.busy === "restore" ? "Restoring…" : "Restore my cloud backup instead"}</button>
+        )}
+        {cloud.msg && cloud.busy === "" && /Could not/.test(cloud.msg) && <p role="alert" className="text-xs mt-2 text-center" style={{ color: "var(--out)" }}>{cloud.msg}</p>}
+        <button onClick={() => onDone({ opening: 0, fresh: false })} className="mt-2 w-full py-2 text-xs" style={{ color: "var(--muted)" }}>Skip for now</button>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/* ---------- tab bar: tap, or slide a finger along it ---------- */
+function TabBar({ tabs, tab, go }) {
+  const STEP = 60, PADX = 8, W = 56, MAX = (tabs.length - 1) * STEP;
+  const idx = Math.max(0, tabs.findIndex(t => t[0] === tab));
+  const px = useMotionValue(idx * STEP);
+  const ref = useRef(null);
+  const st = useRef({ down: false, last: -1 });
+  const anim = useRef(null);
+  const [hot, setHot] = useState(null);
+  const spring = { type: "spring", stiffness: 520, damping: 38, mass: 0.8 };
+  const clamp = v => Math.min(MAX, Math.max(0, v));
+  const near = v => Math.min(tabs.length - 1, Math.max(0, Math.round(v / STEP)));
+  const moveTo = (v, animated) => {
+    if (anim.current && anim.current.stop) anim.current.stop();
+    anim.current = animated ? animateMV(px, v, spring) : (px.set(v), null);
+  };
+  useEffect(() => { if (!st.current.down) moveTo(idx * STEP, true); }, [idx]);
+  const local = e => clamp(e.clientX - ref.current.getBoundingClientRect().left - PADX - W / 2);
+  const tick = n => { if (st.current.last !== n) { st.current.last = n; setHot(n); try { if (navigator.vibrate) navigator.vibrate(4); } catch {} } };
+  const down = e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    st.current = { down: true, last: -1 };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    const v = local(e); moveTo(v, true); tick(near(v));
+  };
+  const move = e => { if (!st.current.down) return; const v = local(e); moveTo(v, false); tick(near(v)); };
+  const up = e => {
+    if (!st.current.down) return;
+    st.current.down = false; const n = near(local(e)); setHot(null);
+    moveTo(n * STEP, true);
+    if (tabs[n][0] !== tab) go(tabs[n][0]);
+  };
+  const cancel = () => { st.current.down = false; setHot(null); moveTo(idx * STEP, true); };
+  const lit = hot !== null ? hot : idx;
+  return (
+    <nav className="fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 14px)" }}>
+      <div ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}
+        className="pointer-events-auto relative flex items-center gap-1 rounded-full p-2 select-none" style={{ background: "#161618", border: "1px solid #2d2d33", boxShadow: "0 12px 32px rgba(0,0,0,.35)", touchAction: "none" }}>
+        <motion.div aria-hidden="true" className="absolute rounded-full" animate={{ scale: hot !== null ? 1.12 : 1 }} transition={{ type: "spring", stiffness: 500, damping: 26 }}
+          style={{ left: PADX, top: PADX, width: W, height: 48, x: px, background: "#3a3a3f", boxShadow: hot !== null ? "0 0 22px rgba(255,255,255,.14)" : "none" }} />
+        {tabs.map(([id, label, ic], i) => (
+          <button key={id} onClick={e => { if (e.detail === 0) go(id); }} aria-label={label} aria-current={tab === id ? "page" : undefined}
+            className="relative h-12 w-14 grid place-items-center rounded-full" style={{ color: i === lit ? "#ffffff" : "#8e8e98", transition: "color .15s" }}>
+            <motion.span className="grid place-items-center" animate={{ y: hot === i ? -2 : 0, scale: hot === i ? 1.12 : 1 }} transition={{ type: "spring", stiffness: 500, damping: 26 }}><Icon name={ic} size={21} /></motion.span>
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function App() {
+  const [state, setState] = useState(() => {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.txs) return { opening: 0, onboarded: false, autoSync: false, sound: true, ...s }; } catch {}
+    return { txs: makeSample(), currency: "INR", rate: 85, opening: 0, onboarded: false, autoSync: false, sound: true };
+  });
+  const { txs, currency, rate } = state;
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }, [state]);
+
+  const [stack, setStack] = useState(["home"]);
+  const tab = stack[stack.length - 1];
+  const prevTab = stack.length > 1 ? stack[stack.length - 2] : null;
+  const wentBack = useRef(false);
+  const go = t => setStack(st => (st[st.length - 1] === t ? st : [...st, t].slice(-12)));
+  const goBack = () => { wentBack.current = true; setStack(st => (st.length > 1 ? st.slice(0, -1) : st)); };
+  const [draft, setDraft] = useState({ type: "out", date: todayIso() });
+  const [editing, setEditing] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [calDate, setCalDate] = useState(todayIso());
+
+  const k = currency === "USD" ? 1 / rate : 1;
+  const toDisplay = inr => inr * k;
+  const toInr = v => (currency === "USD" ? v * rate : v);
+  const nf = useMemo(() => currency === "INR"
+    ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }), [currency]);
+  const fmt = inr => nf.format(toDisplay(inr));
+  const sym = currency === "INR" ? "₹" : "$";
+  const compact = v => {
+    const a = Math.abs(v);
+    if (currency === "INR") return a >= 100000 ? `${sym}${+(v / 100000).toFixed(1)}L` : a >= 1000 ? `${sym}${+(v / 1000).toFixed(1)}k` : `${sym}${Math.round(v)}`;
+    return a >= 1000 ? `${sym}${+(v / 1000).toFixed(1)}k` : `${sym}${Math.round(v)}`;
+  };
+
+  const sorted = useMemo(() => [...txs].sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id))), [txs]);
+  const totalIn = txs.reduce((s, t) => s + (t.type === "in" ? t.amount : 0), 0);
+  const totalOut = txs.reduce((s, t) => s + (t.type === "out" ? t.amount : 0), 0);
+  const balance = (state.opening || 0) + totalIn - totalOut;
+
+  const save = tx => setState(s => ({ ...s, txs: s.txs.some(t => t.id === tx.id) ? s.txs.map(t => (t.id === tx.id ? tx : t)) : [...s.txs, tx] }));
+  const remove = id => setState(s => ({ ...s, txs: s.txs.filter(t => t.id !== id) }));
+  const setCurrency = c => setState(s => ({ ...s, currency: c }));
+  const setRate = r => setState(s => ({ ...s, rate: r }));
+  const startAdd = (type, date) => { setDraft({ type, date: date || todayIso(), n: Math.random() }); go("calc"); };
+
+  const applyRemote = r => setState(s => ({ ...s, ...r, onboarded: true }));
+  const [cloud, cloudSave, cloudRestore] = useCloud(applyRemote);
+  const setAutoSync = v => setState(s => ({ ...s, autoSync: v }));
+  const exportJson = () => JSON.stringify({ app: "pocket-money-manager", v: 1, txs: state.txs, currency: state.currency, rate: state.rate, opening: state.opening || 0 });
+  const importJson = txt => {
+    try {
+      const o = JSON.parse(String(txt).trim());
+      if (!o || o.app !== "pocket-money-manager" || !Array.isArray(o.txs)) return false;
+      const ok = o.txs.every(t => t && typeof t.id === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && (t.type === "in" || t.type === "out") && typeof t.category === "string" && Number.isFinite(t.amount));
+      if (!ok) return false;
+      applyRemote({ txs: o.txs, currency: o.currency === "USD" ? "USD" : "INR", rate: o.rate > 0 ? o.rate : 85, opening: Number.isFinite(o.opening) ? o.opening : 0 });
+      return true;
+    } catch { return false; }
+  };
+  const cloudProps = { cloud, exportJson, importJson, onSave: () => cloudSave(state), onRestore: cloudRestore, autoSync: !!state.autoSync, setAutoSync };
+  useEffect(() => {
+    if (!state.autoSync || !state.onboarded || cloud.status !== "ready") return;
+    const t = setTimeout(() => cloudSave(state), 4000);
+    return () => clearTimeout(t);
+  }, [state.txs, state.opening, state.currency, state.rate, state.autoSync, state.onboarded, cloud.status]);
+  const openingDisplay = toDisplay(state.opening || 0);
+  const setOpeningDisplay = v => setState(s => ({ ...s, opening: toInr(v) }));
+  const finishOnboarding = ({ opening, fresh }) => setState(s => ({ ...s, opening, onboarded: true, txs: fresh ? s.txs.filter(t => !String(t.id).startsWith("s")) : s.txs }));
+  const hasOwn = txs.some(t => !String(t.id).startsWith("s"));
+  const setSoundOn = v => setState(s => ({ ...s, sound: v }));
+  const soundOn = state.sound !== false;
+  const headerProps = { soundOn, setSoundOn, currency, setCurrency, rate, setRate, open: settingsOpen, setOpen: setSettingsOpen, openingDisplay, setOpeningDisplay, cloudProps };
+  useEffect(() => { document.documentElement.classList.toggle("home-light", tab === "home"); }, [tab]);
+  const ctx = { soundOn, cloudProps, headerProps, setCurrency, rate, txs, sorted, fmt, compact, sym, currency, toDisplay, toInr, save, remove, setEditing, startAdd, totalIn, totalOut, balance, draft, calDate, setCalDate, setTab: go };
+
+  const mainRef = useRef(null);
+  useEffect(() => { if (mainRef.current) mainRef.current.scrollTo({ top: 0 }); }, [tab]);
+  const tabs = [["home", "Home", "home2"], ["calc", "Calculator", "calc"], ["cal", "Calendar", "cal"], ["stats", "Stats", "chart"]];
+
+  const screen = (t, live) => (
+    <div className="mx-auto h-full w-full max-w-md md:max-w-[1280px] flex flex-col" style={{ paddingTop: "env(safe-area-inset-top, 0px)", paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))" }}>
+      {t !== "home" && <Header {...headerProps} />}
+      <main ref={live ? mainRef : undefined} className={"scroll flex-1 min-h-0 overflow-y-auto overscroll-contain pb-32 -mx-4 px-4 " + (t === "home" ? "pt-3" : "pt-1")}>
+        {t === "home" && <Home {...ctx} />}
+        {t === "calc" && <Calc {...ctx} />}
+        {t === "cal" && <Cal {...ctx} />}
+        {t === "stats" && <Stats {...ctx} />}
+      </main>
+    </div>
+  );
+  useEffect(() => {
+    // Fill the whole screen. Phones and installed apps already do; desktop browsers and Android Chrome need a tap,
+    // so ask on each tap until it is granted once (never again after that, so leaving full screen stays possible).
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const standalone = window.matchMedia && window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+    if (!req || standalone || isNative()) return;
+    const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    // Touch presses do not count as a user gesture until the finger lifts, so listen for the end of the tap (and keys), not the start.
+    const evs = ["pointerup", "touchend", "click", "keydown"];
+    const stop = () => evs.forEach(n => window.removeEventListener(n, enter, true));
+    const enter = () => {
+      if (isFs()) return stop();
+      try { const r = req.call(el, { navigationUI: "hide" }); if (r && r.then) r.then(stop, () => {}); } catch {}
+    };
+    const onChange = () => { if (isFs()) stop(); };
+    evs.forEach(n => window.addEventListener(n, enter, true));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => { stop(); document.removeEventListener("fullscreenchange", onChange); };
+  }, []);
+  useEffect(() => {
+    // Android back button (sent by the native shell): close what is open, then go back, then leave the app.
+    const h = () => {
+      if (editing) setEditing(null);
+      else if (settingsOpen) setSettingsOpen(false);
+      else if (state.onboarded === false) return;
+      else if (stack.length > 1) goBack();
+      else if (window.__nativeExit) window.__nativeExit();
+    };
+    window.addEventListener("app-back", h);
+    return () => window.removeEventListener("app-back", h);
+  }, [editing, settingsOpen, stack.length, state.onboarded]);
+  const themeOf = t => (t === "home" ? THEME_LIGHT : THEME_DARK);
+  const skipEnter = wentBack.current; 
+  useEffect(() => { wentBack.current = false; });
+
+  return (
+    <>
+      <SwipeBack canGoBack={!!prevTab} onBack={goBack} topStyle={themeOf(tab)} prevStyle={prevTab ? themeOf(prevTab) : undefined} renderPrev={prevTab ? () => screen(prevTab, false) : null}>
+        <motion.div key={tab} className="h-full" initial={skipEnter ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+          {screen(tab, true)}
+        </motion.div>
+      </SwipeBack>
+      <TabBar tabs={tabs} tab={tab} go={go} />
+      <AnimatePresence>{!state.onboarded && <Onboarding key="onb" currency={currency} setCurrency={setCurrency} rate={rate} hasOwn={hasOwn} cloud={cloud} onDone={finishOnboarding} onRestore={cloudRestore} />}</AnimatePresence>
+      <EditSheet editing={editing} close={() => setEditing(null)} save={save} {...ctx} />
+    </>
+  );
+}
+
+/* ---------- header ---------- */
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function FullscreenRow() {
+  const [fs, setFs] = useState(!!document.fullscreenElement);
+  useEffect(() => { const h = () => setFs(!!document.fullscreenElement); document.addEventListener("fullscreenchange", h); return () => document.removeEventListener("fullscreenchange", h); }, []);
+  if (!document.documentElement.requestFullscreen || isNative()) return null;
+  const toggle = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else { const r = document.documentElement.requestFullscreen({ navigationUI: "hide" }); if (r && r.catch) r.catch(() => {}); } } catch {} };
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3">
+      <span className="text-sm">Full screen<span className="block text-xs" style={{ color: "var(--muted)" }}>Opens on your first tap</span></span>
+      <button onClick={toggle} className="rounded-full px-4 py-2 text-sm font-semibold" style={{ background: "var(--surface)", border: "1px solid var(--line)", color: "var(--fg)" }}>{fs ? "Exit" : "Enter"}</button>
+    </div>
+  );
+}
+
+function Header({ currency, setCurrency, rate, setRate, open, setOpen, hero, openingDisplay, setOpeningDisplay, cloudProps, soundOn, setSoundOn }) {
+  const [val, setVal] = useState(String(rate));
+  const [ob, setOb] = useState("");
+  useEffect(() => { setVal(String(rate)); setOb(String(Math.round(openingDisplay * 100) / 100)); }, [rate, open, openingDisplay]);
+  const commitRate = () => { const n = parseFloat(val); if (n > 0 && n !== rate) setRate(n); };
+  const commitOpening = () => { const n = parseFloat(String(ob).replace(/,/g, "")); if (n >= 0 && Math.abs(n - openingDisplay) > 0.004) setOpeningDisplay(n); };
+  const field = "flex items-center gap-2 mt-1 rounded-2xl px-3 py-2";
+  const sym = currency === "INR" ? "₹" : "$";
+  return (
+    <header className={"flex items-center justify-between relative z-20 " + (hero ? "" : "py-4")}>
+      {hero ? (
+        <span className="h-11 w-11 rounded-full grid place-items-center text-white" style={{ background: "linear-gradient(135deg,#22c55e,#14532d)" }}><Icon name="wallet" size={20} /></span>
+      ) : (
+        <div className="min-w-0 pr-2">
+          <p className="text-[13px]" style={{ color: "var(--muted)" }}>{new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening"}</p>
+          <h1 className="text-[17px] leading-tight font-semibold" style={{ fontFamily: "var(--font-display)" }}>Pocket Money Manager</h1>
+        </div>
+      )}
+      <div className="flex items-center gap-2 shrink-0">
+        <div role="group" aria-label="Currency" className="flex p-1 rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
+          {[["INR", "₹ INR"], ["USD", "$ USD"]].map(([c, l]) => (
+            <button key={c} onClick={() => setCurrency(c)} aria-pressed={currency === c}
+              className="px-3 py-1.5 whitespace-nowrap rounded-full text-xs font-semibold transition-colors" style={{ background: currency === c ? "var(--fg)" : "transparent", color: currency === c ? "#111" : "var(--muted)" }}>{l}</button>
+          ))}
+        </div>
+        <button onClick={() => setOpen(!open)} aria-label="Settings" aria-expanded={open} className="h-9 w-9 grid place-items-center rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--muted)" }}><Icon name="gear" size={17} /></button>
+      </div>
+      {open && <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />}
+      <AnimatePresence>
+        {open && (
+          <motion.div role="dialog" aria-label="Settings" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.15 }}
+            className="scroll absolute right-0 top-[56px] z-20 w-[min(21rem,calc(100vw-32px))] max-h-[72vh] overflow-y-auto rounded-[24px] border p-4 shadow-2xl" style={{ background: "var(--surface-2)", borderColor: "var(--line)", color: "var(--fg)" }}>
+            <p className="text-sm font-semibold">Settings</p>
+            <div className="mt-3">
+              <label htmlFor="rate" className="text-xs" style={{ color: "var(--muted)" }}>Exchange rate: 1 USD equals</label>
+              <div className={field} style={{ background: "var(--bg)" }}>
+                <span style={{ color: "var(--muted)" }}>₹</span>
+                <input id="rate" inputMode="decimal" value={val} onChange={e => setVal(e.target.value)} onBlur={commitRate} onKeyDown={e => e.key === "Enter" && commitRate()} className="num flex-1 min-w-0 bg-transparent text-lg outline-none" />
+              </div>
+            </div>
+            <div className="mt-3">
+              <label htmlFor="opening" className="text-xs" style={{ color: "var(--muted)" }}>Starting wallet balance</label>
+              <div className={field} style={{ background: "var(--bg)" }}>
+                <span style={{ color: "var(--muted)" }}>{sym}</span>
+                <input id="opening" inputMode="decimal" value={ob} onChange={e => setOb(e.target.value)} onBlur={commitOpening} onKeyDown={e => e.key === "Enter" && commitOpening()} className="num flex-1 min-w-0 bg-transparent text-lg outline-none" />
+              </div>
+              <p className="text-[11px] mt-1.5" style={{ color: "var(--muted)" }}>Wallet balance = starting balance + money in − money out.</p>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <span className="text-sm">Sound effects<span className="block text-xs" style={{ color: "var(--muted)" }}>Cash sounds when you save</span></span>
+              <button role="switch" aria-checked={soundOn} aria-label="Sound effects" onClick={() => { setSoundOn(!soundOn); if (!soundOn) playCash("in"); }} className="relative h-7 w-12 shrink-0 rounded-full transition-colors" style={{ background: soundOn ? "var(--in)" : "var(--line)" }}>
+                <span className="absolute top-0.5 h-6 w-6 rounded-full bg-white transition-all" style={{ left: soundOn ? 22 : 2 }} />
+              </button>
+            </div>
+            <FullscreenRow />
+            <div className="mt-4 pt-4 border-t" style={{ borderColor: "var(--line)" }}>
+              <p className="text-sm font-semibold mb-2">Cloud backup</p>
+              <CloudPanel {...cloudProps} />
+            </div>
+            <button onClick={() => { commitRate(); commitOpening(); setOpen(false); }} className="mt-4 w-full rounded-2xl py-2.5 text-sm font-semibold" style={{ background: "var(--fg)", color: "var(--fg-inv)" }}>Done</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </header>
+  );
+}
+
+/* ---------- shared bits ---------- */
+const Card = ({ children, className = "", style }) => <div className={"rounded-[28px] border " + className} style={{ background: "var(--surface)", borderColor: "var(--line)", ...style }}>{children}</div>;
+const CatIcon = ({ cat, size = 44 }) => {
+  const c = CATS[cat] || CATS.Other;
+  return <span className="grid place-items-center shrink-0 rounded-2xl" style={{ width: size, height: size, background: c.color + "22", color: c.color }}><Icon name={c.icon} size={size * 0.46} /></span>;
+};
+function TxRow({ t, fmt, setEditing, remove, card }) {
+  const isIn = t.type === "in";
+  return (
+    <li className={"tx-in flex items-center gap-3 " + (card ? "p-3.5 rounded-[24px]" : "py-3")} style={card ? { background: "var(--surface)" } : undefined}>
+      <CatIcon cat={t.category} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-medium truncate">{t.note || t.category}</p>
+        <p className="text-xs truncate" style={{ color: "var(--muted)" }}>{t.category} · {prettyDate(t.date)}</p>
+      </div>
+      <div className="text-right shrink-0">
+        <p className="num text-[15px] font-semibold" style={{ color: isIn ? "var(--in)" : "var(--out)" }}>{isIn ? "+" : "−"} {fmt(t.amount)}</p>
+        <div className="flex justify-end gap-1 mt-0.5">
+          <button onClick={() => setEditing(t)} aria-label={"Edit " + (t.note || t.category)} className="p-1 rounded-lg" style={{ color: "var(--muted)" }}><Icon name="edit" size={14} /></button>
+          <button onClick={() => remove(t.id)} aria-label={"Delete " + (t.note || t.category)} className="p-1 rounded-lg" style={{ color: "var(--muted)" }}><Icon name="trash" size={14} /></button>
+        </div>
+      </div>
+    </li>
+  );
+}
+const TxList = ({ items, cards, ...p }) => (
+  <ul className={cards ? "flex flex-col gap-2.5" : "divide-y"} style={{ borderColor: "var(--line)" }}>
+    {items.map(t => <TxRow key={t.id} t={t} card={cards} {...p} />)}
+  </ul>
+);
+
+/* ---------- home ---------- */
+const DARK_VARS = { "--bg": "#0c0c0e", "--fg-inv": "#111111", "--surface": "#222226", "--surface-2": "#2e2e33", "--line": "#34343a", "--fg": "#ffffff", "--muted": "#9a9aa3" };
+const heroBtn = { background: "linear-gradient(180deg,#2e2e32,#151517)", border: "1px solid #3a3a40", color: "#fff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" };
+function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, remove, headerProps, currency, setCurrency, rate }) {
+  const [limit, setLimit] = useState(8);
+  const items = sorted.slice(0, limit);
+  const other = currency === "INR" ? "USD" : "INR";
+  const otherStr = other === "USD" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(balance / rate) : new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(balance);
+  return (
+    <div className="flex flex-col gap-5 md:grid md:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] md:gap-6 md:items-start">
+      <div className="flex flex-col gap-5">
+      <div className="relative rounded-[40px] px-5 pt-5 pb-6 text-white" style={{ ...DARK_VARS, background: "linear-gradient(180deg,#303033 0%,#0d0d0e 34%,#000 100%)", boxShadow: "0 18px 40px rgba(0,0,0,.22)" }}>
+        <Header {...headerProps} hero />
+        <div className="text-center mt-9">
+          <p className="text-[17px]" style={{ color: "#e4e4e7" }}>Wallet balance</p>
+          <motion.p key={fmt(balance)} initial={{ opacity: 0.5, y: 4 }} animate={{ opacity: 1, y: 0 }} className="num font-bold leading-none mt-3 inline-block max-w-full break-words"
+            style={{ fontSize: "clamp(34px, 11.5vw, 54px)", backgroundImage: "linear-gradient(90deg,#ffffff 0%,#ffffff 50%,#74747a 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent" }}>{fmt(balance)}</motion.p>
+          <div className="mt-3">
+            <button onClick={() => setCurrency(other)} aria-label={"Show balance in " + other} className="inline-flex items-center gap-2 text-[15px] rounded-full px-2 py-1" style={{ color: "#d4d4d8" }}>
+              <span className="num">{otherStr}</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" /></svg>
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center justify-center gap-3 mt-9">
+          <button onClick={() => startAdd("in")} className="flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium" style={heroBtn}><Icon name="up" size={16} className="rotate-180" />Income</button>
+          <button onClick={() => startAdd("out")} aria-label="Add transaction" className="h-14 w-14 shrink-0 rounded-full grid place-items-center" style={heroBtn}><Icon name="plus" size={26} stroke={1.6} /></button>
+          <button onClick={() => startAdd("out")} className="flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium" style={heroBtn}><Icon name="up" size={16} />Expense</button>
+        </div>
+        <div className="flex justify-center mt-8">
+          <span className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium" style={{ ...heroBtn, borderColor: "#34343a" }}><i className="h-1.5 w-1.5 rounded-full" style={{ background: "#22c55e" }} />Saved on this device</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {[["Money in", totalIn, "var(--in)", "down"], ["Money out", totalOut, "var(--out)", "up"]].map(([l, v, col, ic]) => (
+          <div key={l} className="rounded-[28px] p-4 min-w-0" style={{ background: "var(--surface)" }}>
+            <span className="h-9 w-9 rounded-xl grid place-items-center" style={{ background: col === "var(--in)" ? "#22c55e22" : "#ef444422", color: col }}><Icon name={ic} size={18} /></span>
+            <p className="text-xs mt-3" style={{ color: "var(--muted)" }}>{l}</p>
+            <p className="num text-lg font-semibold mt-0.5 break-words">{fmt(v)}</p>
+          </div>
+        ))}
+      </div>
+      </div>
+      <section aria-label="Transaction history">
+        <div className="flex items-center justify-between px-1 mb-3">
+          <h2 className="text-[17px] font-medium" style={{ fontFamily: "var(--font-display)" }}>Transactions</h2>
+          <button onClick={() => setLimit(limit > 8 ? 8 : 30)} className="text-sm" style={{ color: "var(--muted)" }}>{limit > 8 ? "Show less" : "View all"}</button>
+        </div>
+        {items.length ? <TxList cards items={items} fmt={fmt} setEditing={setEditing} remove={remove} /> : <p className="py-8 text-center text-sm" style={{ color: "var(--muted)" }}>No transactions yet. Tap + to add your first one.</p>}
+        {limit > 8 && limit < sorted.length && <button onClick={() => setLimit(limit + 30)} className="w-full mt-3 rounded-2xl py-3 text-sm font-medium" style={{ background: "var(--surface)", color: "var(--muted)" }}>Show more</button>}
+      </section>
+    </div>
+  );
+}
+
+/* ---------- cash sounds (synthesised, no audio files) ---------- */
+let _ac = null, _noise = null;
+function audioCtx() {
+  try {
+    if (!_ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) _ac = new C(); }
+    if (_ac && _ac.state === "suspended") _ac.resume();
+  } catch {}
+  return _ac;
+}
+function noiseBuf(ac) {
+  if (!_noise) { const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; _noise = b; }
+  return _noise;
+}
+/* out = cash withdrawal (ATM motor, notes counted out, tray thunk); in = cash deposit (notes pulled in, then a confirmation chime) */
+function playCash(kind) {
+  const ac = audioCtx(); if (!ac) return;
+  try {
+    const t = ac.currentTime;
+    const master = ac.createGain(); master.gain.value = 0.55; master.connect(ac.destination);
+    // one paper flick: a short burst of filtered noise
+    const flick = (at, vol, freq) => {
+      const src = ac.createBufferSource(); src.buffer = noiseBuf(ac);
+      const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 0.9;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(vol, t + at + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.035);
+      src.connect(f); f.connect(g); g.connect(master); src.start(t + at, Math.random() * 0.8, 0.06);
+    };
+    // motor whirr: low sawtooth through a lowpass, sweeping
+    const whirr = (at, dur, f0, f1, vol) => {
+      const o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = "sawtooth"; o.frequency.setValueAtTime(f0, t + at); o.frequency.linearRampToValueAtTime(f1, t + at + dur);
+      lp.type = "lowpass"; lp.frequency.value = 420;
+      g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(vol, t + at + 0.04); g.gain.setValueAtTime(vol, t + at + dur - 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      o.connect(lp); lp.connect(g); g.connect(master); o.start(t + at); o.stop(t + at + dur + 0.05);
+    };
+    const tone = (freq, at, len, vol, type) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t + at);
+      g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(vol, t + at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
+      o.connect(g); g.connect(master); o.start(t + at); o.stop(t + at + len + 0.05);
+    };
+    if (kind === "out") {
+      whirr(0, 0.42, 110, 190, 0.22);
+      for (let i = 0; i < 16; i++) flick(0.14 + i * 0.034 + Math.random() * 0.01, 0.5 + Math.random() * 0.4, 3200 + Math.random() * 2800); // notes riffling out
+      tone(86, 0.72, 0.14, 0.5, "sine"); flick(0.72, 0.7, 1500); // bundle lands in the tray
+    } else {
+      flick(0, 0.5, 2400);
+      whirr(0.02, 0.4, 210, 120, 0.2);
+      for (let i = 0; i < 14; i++) flick(0.1 + i * 0.03 + Math.random() * 0.01, 0.45 + Math.random() * 0.35, 2800 + Math.random() * 2600); // notes pulled in
+      tone(1568, 0.58, 0.32, 0.3, "sine"); tone(2093, 0.66, 0.5, 0.26, "sine"); tone(3136, 0.66, 0.25, 0.08, "sine"); // deposit accepted chime
+    }
+  } catch {}
+}
+
+/* ---------- slide and hold to save ---------- */
+function SlideToSave({ type, onConfirm, soundOn }) {
+  const rgb = type === "in" ? "34,197,94" : "239,68,68";
+  const THUMB = 52, PAD = 4, HOLD_MS = 700;
+  const trackRef = useRef(null);
+  const x = useMotionValue(0);
+  const hold = useMotionValue(0);
+  const [maxX, setMaxX] = useState(240);
+  const [phase, setPhase] = useState("idle"); // idle | holding | done | error
+  const holdAnim = useRef(null);
+  const doneRef = useRef(false);
+  const keyHeld = useRef(false);
+  useEffect(() => {
+    const m = () => { if (trackRef.current) setMaxX(Math.max(1, trackRef.current.clientWidth - THUMB - PAD * 2)); };
+    m(); window.addEventListener("resize", m); return () => window.removeEventListener("resize", m);
+  }, []);
+  const p = useTransform(x, v => Math.min(1, Math.max(0, v / maxX)));
+  const onColor = type === "in" ? "#052e12" : "#ffffff";
+  const glowOp = useTransform([p, hold], ([a, h]) => 0.3 + 0.7 * Math.min(1, a * 0.8 + h * 0.5));
+  const fillW = useTransform(x, v => v + THUMB + PAD * 2);
+  const labelOp = useTransform(p, [0, 0.55], [1, 0]);
+  const holdW = useTransform(hold, v => `${v * 100}%`);
+  const spring = { type: "spring", stiffness: 320, damping: 30 };
+
+  const cancelHold = () => { if (holdAnim.current) { holdAnim.current.stop && holdAnim.current.stop(); holdAnim.current = null; } hold.set(0); setPhase(ph => (ph === "holding" ? "idle" : ph)); };
+  const complete = () => {
+    holdAnim.current = null; doneRef.current = true;
+    const ok = onConfirm();
+    if (ok && soundOn) playCash(type);
+    setPhase(ok ? "done" : "error");
+    setTimeout(() => { animateMV(x, 0, spring); hold.set(0); doneRef.current = false; setPhase("idle"); }, ok ? 1400 : 1200);
+  };
+  const startHold = () => { if (holdAnim.current || doneRef.current) return; setPhase("holding"); holdAnim.current = animateMV(hold, 1, { duration: HOLD_MS / 1000, ease: "linear", onComplete: complete }); };
+  const onDrag = () => { if (doneRef.current) return; if (x.get() >= maxX - 2) startHold(); else if (holdAnim.current) cancelHold(); };
+  const onDragEnd = () => { if (doneRef.current) return; cancelHold(); animateMV(x, 0, spring); };
+  const onKeyDown = e => {
+    if ((e.key !== "Enter" && e.key !== " ") || e.repeat || doneRef.current) return;
+    e.preventDefault(); keyHeld.current = true;
+    animateMV(x, maxX, { ...spring, onComplete: () => { if (keyHeld.current) startHold(); } });
+  };
+  const onKeyUp = e => { if (e.key !== "Enter" && e.key !== " ") return; keyHeld.current = false; if (doneRef.current) return; cancelHold(); animateMV(x, 0, spring); };
+
+  const word = type === "in" ? "income" : "expense";
+  const label = phase === "done" ? "Saved" : phase === "error" ? "Enter an amount first" : phase === "holding" ? "Keep holding…" : `Slide and hold to save ${word}`;
+  return (
+    <div className="relative">
+    <motion.div aria-hidden="true" className="absolute inset-0 rounded-full pointer-events-none" style={{ opacity: glowOp, boxShadow: `0 0 54px rgba(${rgb},.9), 0 8px 22px rgba(${rgb},.4)` }} />
+    <div ref={trackRef} data-no-swipe className="relative h-[60px] rounded-full overflow-hidden select-none" style={{ background: `rgb(${rgb})`, backgroundImage: "linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 62%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.35)" }}>
+      <motion.div className="absolute left-0 top-0 bottom-0 rounded-full" style={{ width: fillW, background: "linear-gradient(90deg, rgba(255,255,255,.10), rgba(255,255,255,.34))" }} />
+      <motion.span aria-hidden="true" className="absolute inset-0 grid place-items-center text-sm font-semibold pointer-events-none" style={{ opacity: phase === "idle" ? labelOp : 1, paddingLeft: phase === "idle" ? THUMB : 0, color: onColor }}>{label}</motion.span>
+      <motion.div aria-hidden="true" className="absolute left-0 bottom-0 h-[3px] pointer-events-none" style={{ width: holdW, background: "#ffffff", boxShadow: "0 0 12px #ffffff" }} />
+      <motion.button type="button" aria-label={`Slide and hold to save ${word}. With a keyboard, press and hold Enter.`}
+        drag={phase === "done" || phase === "error" ? false : "x"} dragConstraints={{ left: 0, right: maxX }} dragElastic={0} dragMomentum={false}
+        onPointerDown={() => audioCtx()} onDrag={onDrag} onDragEnd={onDragEnd} onKeyDown={onKeyDown} onKeyUp={onKeyUp}
+        className="absolute grid place-items-center rounded-full" whileTap={{ scale: 0.96 }}
+        style={{ x, left: PAD, top: PAD, width: THUMB, height: THUMB, touchAction: "none", cursor: "grab", background: "#ffffff", color: `rgb(${rgb})`, boxShadow: "0 0 18px rgba(255,255,255,.65), 0 2px 8px rgba(0,0,0,.22)" }}>
+        <AnimatePresence mode="wait" initial={false}>
+          {phase === "done"
+            ? <motion.svg key="tick" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                initial={{ scale: 0.4, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 22 }}>
+                <motion.path d="M5 12.5l4.5 4.5L19 7" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.32, delay: 0.1 }} />
+              </motion.svg>
+            : <motion.span key="arrow" className="grid place-items-center" exit={{ scale: 0.4, rotate: 40, opacity: 0 }} transition={{ duration: 0.12 }}><Icon name="right" size={24} stroke={2.8} /></motion.span>}
+        </AnimatePresence>
+      </motion.button>
+      <span role="status" className="sr-only">{phase === "done" ? "Saved" : ""}</span>
+    </div>
+    </div>
+  );
+}
+
+/* Each new character blurs and rolls in. Pure CSS, so typing never waits on JavaScript animation. */
+function AnimatedAmount({ text }) {
+  const chars = Array.from(String(text));
+  return (
+    <span className="inline-flex flex-wrap justify-end" role="text" aria-label={String(text).trim()}>
+      {chars.map((ch, i) => <span key={i + "-" + ch} aria-hidden="true" className="amt-ch">{ch}</span>)}
+    </span>
+  );
+}
+
+const Key = React.memo(function Key({ k, kind, type, h }) {
+  const light = kind === "op" || kind === "eq", fn = kind === "fn", inc = type === "in";
+  return (
+    <button type="button" aria-label={k === "⌫" ? "Backspace" : k === "C" ? "Clear" : k}
+      className={"key-btn num h-[50px] rounded-full text-xl font-medium " + (kind === "wide" ? "col-span-2" : "") + (light ? " key-light" : "")}
+      style={{ background: light ? "#ffffff" : fn ? (inc ? "#22c55e" : "#ef4444") : "var(--surface-2)", color: light ? "#111111" : fn ? (inc ? "#052e12" : "#ffffff") : "var(--fg)", boxShadow: fn ? `0 0 16px ${inc ? "rgba(34,197,94,.35)" : "rgba(239,68,68,.35)"}` : "none" }}
+      onPointerDown={e => h.current.keyDown(e, k)} onPointerUp={e => h.current.keyUp(e, k)} onPointerLeave={() => h.current.keyAbort()} onPointerCancel={() => h.current.keyAbort()}
+      onClick={e => { if (e.detail === 0) h.current.onKey(k); }}>{k}</button>
+  );
+});
+
+/* ---------- calculator ---------- */
+function Calc({ draft, save, sym, currency, toInr, setTab, setCalDate, soundOn }) {
+  const [expr, setExpr] = useState("");
+  const [type, setType] = useState(draft.type);
+  const [cat, setCat] = useState(draft.type === "in" ? "Salary" : "Food");
+  const [date, setDate] = useState(draft.date);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { setType(draft.type); setCat(draft.type === "in" ? "Salary" : "Food"); setDate(draft.date); }, [draft]);
+  const cats = type === "in" ? IN_CATS : OUT_CATS;
+  const result = evaluate(expr);
+  const hasOp = /[+\-*/×÷−]/.test(expr.replace(/^-/, ""));
+  const press = v => {
+    setErr("");
+    const ops = "+−×÷";
+    setExpr(e => {
+      if (ops.includes(v)) { if (!e) return v === "−" ? "−" : e; if (ops.includes(e.slice(-1))) return e.slice(0, -1) + v; return e + v; }
+      if (v === ".") { const last = e.split(/[+−×÷]/).pop(); if (last.includes(".")) return e; return e + (last === "" ? "0." : "."); }
+      return e + v;
+    });
+  };
+  const eq = () => { if (result !== null) setExpr(String(result)); };
+  const submit = () => {
+    const v = evaluate(expr);
+    if (v === null || v <= 0) { setErr("Enter an amount greater than zero."); return false; }
+    save({ id: "t" + Date.now() + Math.random().toString(36).slice(2, 6), type, category: cat, amount: Math.round(toInr(v) * 100) / 100, date, note: note.trim() });
+    setExpr(""); setNote(""); setSaved(true); setTimeout(() => setSaved(false), 1400);
+    setCalDate(date);
+    return true;
+  };
+  const keys = [["C","fn"],["⌫","fn"],["÷","op"],["×","op"],["7"],["8"],["9"],["−","op"],["4"],["5"],["6"],["+","op"],["1"],["2"],["3"],["=","eq"],["0","wide"],["."],["00"]];
+  const repeat = useRef(null);
+  const stopRepeat = () => { if (repeat.current) { clearTimeout(repeat.current.t); clearInterval(repeat.current.i); repeat.current = null; } };
+  useEffect(() => stopRepeat, []);
+  const onKey = k => k === "C" ? (setExpr(""), setErr("")) : k === "⌫" ? setExpr(e => e.slice(0, -1)) : k === "=" ? eq() : press(k);
+  const tap = k => { try { if (navigator.vibrate) navigator.vibrate(6); } catch {} onKey(k); };
+  const press0 = useRef(null);
+  const keyDown = (e, k) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    press0.current = { x: e.clientX, y: e.clientY, k };
+    if (k === "⌫") { tap(k); stopRepeat(); const r = {}; r.t = setTimeout(() => { r.i = setInterval(() => onKey("⌫"), 70); }, 380); repeat.current = r; }
+  };
+  const keyUp = (e, k) => {
+    const p = press0.current; press0.current = null; stopRepeat();
+    if (!p || p.k !== k || k === "⌫") return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 14) tap(k);
+  };
+  const keyAbort = () => { press0.current = null; stopRepeat(); };
+  const hRef = useRef({});
+  hRef.current = { keyDown, keyUp, keyAbort, onKey };
+  return (
+    <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-6 md:items-start">
+      <div className="flex flex-col gap-3">
+      <div className="flex p-1 rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)" }} role="group" aria-label="Entry type">
+        {[["out", "Expense", "var(--out)"], ["in", "Income", "var(--in)"]].map(([t, l, col]) => (
+          <button key={t} onClick={() => { setType(t); setCat(t === "in" ? "Salary" : "Food"); }} aria-pressed={type === t}
+            className="flex-1 py-2.5 rounded-full text-sm font-semibold transition-colors" style={{ background: type === t ? col : "transparent", color: type === t ? (t === "in" ? "#052e12" : "#fff") : "var(--muted)" }}>{l}</button>
+        ))}
+      </div>
+      <div className="scroll flex gap-2 overflow-x-auto -mx-1 px-1 py-0.5">
+        {cats.map(c => (
+          <button key={c} onClick={() => setCat(c)} aria-pressed={cat === c} className="shrink-0 flex items-center gap-2 pl-2 pr-3.5 py-2 rounded-full text-sm border transition-colors"
+            style={{ background: cat === c ? "var(--surface-2)" : "var(--surface)", borderColor: cat === c ? CATS[c].color : "var(--line)", color: cat === c ? "var(--fg)" : "var(--muted)" }}>
+            <span style={{ color: CATS[c].color }}><Icon name={CATS[c].icon} size={16} /></span>{c}
+          </button>
+        ))}
+      </div>
+      <Card className="p-4">
+        <p className="num flex justify-end min-h-[22px] text-base" style={{ color: "var(--muted)" }}><AnimatedAmount text={hasOp ? expr + (result !== null ? " =" : "") : "\u00A0"} /></p>
+        <p className="num flex justify-end items-baseline text-[40px] leading-none font-bold mt-1" style={{ color: type === "in" ? "var(--in)" : "var(--fg)" }}>
+          <span className="text-2xl mr-1" style={{ color: "var(--muted)" }}>{sym}</span>
+          <AnimatedAmount text={hasOp ? (result !== null ? result.toLocaleString(currency === "INR" ? "en-IN" : "en-US") : "…") : (expr || "0")} />
+        </p>
+        <div className="grid grid-cols-[1fr_auto] gap-2 mt-3">
+          <input id="note" aria-label="Note" value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note" className="min-w-0 rounded-2xl px-4 py-3 text-sm outline-none" style={{ background: "var(--bg)", color: "var(--fg)" }} />
+          <input id="date" aria-label="Date" type="date" value={date} max={todayIso()} onChange={e => e.target.value && setDate(e.target.value)} className="rounded-2xl px-3 py-3 text-sm outline-none" style={{ background: "var(--bg)", color: "var(--fg)" }} />
+        </div>
+      </Card>
+      </div>
+      <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-4 gap-2">
+        {keys.map(([k, kind]) => <Key key={k} k={k} kind={kind} type={type} h={hRef} />)}
+      </div>
+      {err && <p role="alert" className="text-sm text-center" style={{ color: "var(--out)" }}>{err}</p>}
+      <SlideToSave type={type} onConfirm={submit} soundOn={soundOn} />
+      </div>
+    </div>
+  );
+}
+
+/* ---------- calendar ---------- */
+function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
+  const sel = parse(calDate);
+  const [view, setView] = useState({ y: sel.getFullYear(), m: sel.getMonth() });
+  const byDay = useMemo(() => { const o = {}; txs.forEach(t => { (o[t.date] = o[t.date] || []).push(t); }); return o; }, [txs]);
+  const first = new Date(view.y, view.m, 1); const dim = new Date(view.y, view.m + 1, 0).getDate();
+  const cells = []; for (let i = 0; i < first.getDay(); i++) cells.push(null); for (let d = 1; d <= dim; d++) cells.push(d);
+  const shift = n => { const d = new Date(view.y, view.m + n, 1); setView({ y: d.getFullYear(), m: d.getMonth() }); };
+  const list = byDay[calDate] || [];
+  const spent = list.filter(t => t.type === "out").reduce((s, t) => s + t.amount, 0);
+  const earned = list.filter(t => t.type === "in").reduce((s, t) => s + t.amount, 0);
+  const tI = todayIso();
+  return (
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-6 md:items-start">
+      <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-3xl font-bold" style={{ fontFamily: "var(--font-display)" }}>{MONTHS[view.m]} <span style={{ color: "var(--muted)" }}>{view.y}</span></h2>
+        <div className="flex gap-1">
+          {[[-1, "left", "Previous month"], [1, "right", "Next month"]].map(([n, ic, l]) => <button key={n} onClick={() => shift(n)} aria-label={l} className="h-10 w-10 grid place-items-center rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)" }}><Icon name={ic} size={18} /></button>)}
+        </div>
+      </div>
+      <div>
+        <div className="grid grid-cols-7 gap-1.5 mb-1.5">{["S","M","T","W","T","F","S"].map((d, i) => <span key={i} className="text-center text-[11px] font-medium" style={{ color: "var(--muted)" }}>{d}</span>)}</div>
+        <div className="grid grid-cols-7 gap-1.5">
+          {cells.map((d, i) => {
+            if (!d) return <span key={i} />;
+            const ds = `${view.y}-${pad(view.m + 1)}-${pad(d)}`; const L = byDay[ds] || [];
+            const hasIn = L.some(t => t.type === "in"), hasOut = L.some(t => t.type === "out");
+            const isSel = ds === calDate, isToday = ds === tI;
+            return (
+              <button key={i} onClick={() => setCalDate(ds)} aria-label={longDate(ds) + (L.length ? `, ${L.length} transactions` : "")} aria-pressed={isSel}
+                className="tap-btn aspect-square rounded-2xl flex flex-col items-center justify-center gap-1 border transition-colors"
+                style={{ background: "var(--surface)", borderColor: isSel ? "var(--fg)" : isToday ? "#4a4a52" : "var(--surface)", color: ds > tI ? "#5c5c66" : "var(--fg)" }}>
+                <span className="num text-sm font-medium">{d}</span>
+                <span className="flex gap-1 h-1.5">{hasIn && <i className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--in)" }} />}{hasOut && <i className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--out)" }} />}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      </div>
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{longDate(calDate)}</p>
+            <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>{list.length} {list.length === 1 ? "transaction" : "transactions"}</p>
+          </div>
+          <button onClick={() => startAdd("out", calDate)} className="shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold" style={{ background: "var(--fg)", color: "#111" }}><Icon name="plus" size={16} />Add entry</button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 mt-4">
+          <div className="rounded-2xl p-3" style={{ background: "var(--surface-2)" }}><p className="text-xs" style={{ color: "var(--muted)" }}>Spent</p><p className="num font-semibold break-words" style={{ color: "var(--out)" }}>{fmt(spent)}</p></div>
+          <div className="rounded-2xl p-3" style={{ background: "var(--surface-2)" }}><p className="text-xs" style={{ color: "var(--muted)" }}>Earned</p><p className="num font-semibold break-words" style={{ color: "var(--in)" }}>{fmt(earned)}</p></div>
+        </div>
+        {list.length ? <TxList items={list} fmt={fmt} setEditing={setEditing} remove={remove} /> : <p className="py-6 text-center text-sm" style={{ color: "var(--muted)" }}>Nothing recorded on this day.</p>}
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- stats ---------- */
+function periodRange(period, offset) {
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  if (period === "Yearly") {
+    const end = new Date(now.getFullYear(), now.getMonth() - 12 * offset, 1);
+    return { start: new Date(end.getFullYear(), end.getMonth() - 11, 1), end, endDay: new Date(end.getFullYear(), end.getMonth() + 1, 0) };
+  }
+  const n = period === "Weekly" ? 7 : 30;
+  const end = new Date(now); end.setDate(end.getDate() - n * offset);
+  const start = new Date(end); start.setDate(start.getDate() - (n - 1));
+  return { start, end, endDay: end, n };
+}
+function rangeLabel(period, offset) {
+  const { start, end } = periodRange(period, offset);
+  const m = d => MONTHS[d.getMonth()].slice(0, 3);
+  if (period === "Yearly") return `${m(start)} ${start.getFullYear()} – ${m(end)} ${end.getFullYear()}`;
+  return `${start.getDate()} ${m(start)}${start.getFullYear() !== end.getFullYear() ? " " + start.getFullYear() : ""} – ${end.getDate()} ${m(end)} ${end.getFullYear()}`;
+}
+function buildSeries(txs, period, type, toDisplay, offset = 0, cat = null) {
+  const { end, n } = periodRange(period, offset);
+  let buckets = [];
+  const match = t => t.type === type && (!cat || t.category === cat);
+  if (period === "Yearly") {
+    for (let i = 11; i >= 0; i--) { const d = new Date(end.getFullYear(), end.getMonth() - i, 1); buckets.push({ key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, label: MONTHS[d.getMonth()].slice(0, 3), v: 0 }); }
+    txs.forEach(t => { if (!match(t)) return; const b = buckets.find(b => b.key === t.date.slice(0, 7)); if (b) b.v += t.amount; });
+  } else {
+    for (let i = n - 1; i >= 0; i--) { const d = new Date(end); d.setDate(d.getDate() - i); buckets.push({ key: iso(d), label: period === "Weekly" ? d.toLocaleDateString("en-US", { weekday: "short" }) : String(d.getDate()), v: 0 }); }
+    txs.forEach(t => { if (!match(t)) return; const b = buckets.find(b => b.key === t.date); if (b) b.v += t.amount; });
+  }
+  if (period === "Monthly") {
+    const g = [];
+    for (let j = 0; j < buckets.length; j += 3) { const part = buckets.slice(j, j + 3); const last = parse(part[part.length - 1].key); g.push({ key: part[part.length - 1].key, label: `${last.getDate()} ${MONTHS[last.getMonth()].slice(0, 3)}`, v: part.reduce((a, b) => a + b.v, 0) }); }
+    buckets = g;
+  }
+  const total = buckets.reduce((s, b) => s + b.v, 0);
+  return { total, data: buckets.map(b => ({ label: b.label, key: b.key, value: Math.round(toDisplay(b.v) * 100) / 100 })) };
+}
+const Chips = ({ options, value, onChange, color, onColor, label }) => (
+  <div className="scroll flex gap-2 overflow-x-auto -mx-1 px-1 py-0.5 mb-3" role="group" aria-label={label}>
+    {[null, ...options].map(o => (
+      <button key={o || "all"} onClick={() => onChange(o)} aria-pressed={value === o} className="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors"
+        style={{ background: value === o ? color : "transparent", color: value === o ? onColor : "var(--muted)", borderColor: value === o ? color : "var(--line)" }}>{o || "All"}</button>
+    ))}
+  </div>
+);
+function useReady(delay) {
+  const [r, setR] = useState(false);
+  useEffect(() => { let t; const id = requestAnimationFrame(() => { t = setTimeout(() => setR(true), delay); }); return () => { cancelAnimationFrame(id); clearTimeout(t); }; }, []);
+  return r;
+}
+function Stats({ txs, fmt, compact, toDisplay, sym, cloudProps }) {
+  const chartsReady = useReady(60);
+  const chartsReady2 = useReady(260);
+  const [period, setPeriod] = useState("Monthly");
+  const [offset, setOffset] = useState(0);
+  const [spendCat, setSpendCat] = useState(null);
+  const [earnCat, setEarnCat] = useState(null);
+  const changePeriod = p => { setPeriod(p); setOffset(0); };
+  const spendAll = useMemo(() => buildSeries(txs, period, "out", toDisplay, offset), [txs, period, toDisplay, offset]);
+  const earnAll = useMemo(() => buildSeries(txs, period, "in", toDisplay, offset), [txs, period, toDisplay, offset]);
+  const spend = useMemo(() => spendCat ? buildSeries(txs, period, "out", toDisplay, offset, spendCat) : spendAll, [txs, period, toDisplay, offset, spendCat, spendAll]);
+  const earn = useMemo(() => earnCat ? buildSeries(txs, period, "in", toDisplay, offset, earnCat) : earnAll, [txs, period, toDisplay, offset, earnCat, earnAll]);
+  const net = earnAll.total - spendAll.total;
+  const locale = sym === "₹" ? "en-IN" : "en-US";
+  const tip = ({ active, payload }) => active && payload && payload.length ? (
+    <div className="rounded-2xl px-3 py-2 text-xs border" style={{ background: "var(--surface-2)", borderColor: "var(--line)" }}>
+      <p style={{ color: "var(--muted)" }}>{payload[0].payload.label}</p><p className="num font-semibold text-sm">{sym}{Number(payload[0].payload.value).toLocaleString(locale, { maximumFractionDigits: 2 })}</p>
+    </div>) : null;
+  const common = { margin: { top: 12, right: 16, left: 0, bottom: 0 } };
+  const xi = period === "Monthly" ? 1 : 0;
+  const axis = (<>
+    <R.CartesianGrid stroke="#2a2a30" vertical={false} />
+    <R.XAxis dataKey="label" axisLine={false} tickLine={false} interval={xi} tick={{ fill: "#8e8e98", fontSize: 11 }} tickMargin={8} />
+    <R.YAxis axisLine={false} tickLine={false} tickFormatter={compact} width={52} tick={{ fill: "#8e8e98", fontSize: 11 }} />
+  </>);
+  const peak = useMemo(() => { let best = null; spend.data.forEach(d => { if (d.value > 0 && (!best || d.value > best.value)) best = d; }); return best; }, [spend]);
+  const topCats = useMemo(() => {
+    const { start, endDay } = periodRange(period, offset); const s0 = iso(start), s1 = iso(endDay);
+    const o = {}; txs.filter(t => t.type === "out" && t.date >= s0 && t.date <= s1).forEach(t => (o[t.category] = (o[t.category] || 0) + t.amount));
+    const tot = Object.values(o).reduce((a, b) => a + b, 0);
+    return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([c, v]) => [c, v, v / tot]);
+  }, [txs, period, offset]);
+  const unit = period === "Monthly" ? "in 3-day blocks" : period === "Weekly" ? "by day" : "by month";
+  const empty = (d) => d.total === 0;
+  const Empty = ({ text }) => <div className="absolute inset-0 grid place-items-center pointer-events-none"><span className="text-sm rounded-full px-3 py-1.5" style={{ background: "var(--surface-2)", color: "var(--muted)" }}>{text}</span></div>;
+  return (
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5 md:items-start">
+      <div className="flex p-1 rounded-[16px] md:col-span-2" style={{ background: "#1c1c1f", border: "1px solid var(--line)" }} role="group" aria-label="Timeframe">
+        {["Weekly", "Monthly", "Yearly"].map(p => <button key={p} onClick={() => changePeriod(p)} aria-pressed={period === p} className="flex-1 py-2 rounded-[12px] text-sm font-medium transition-colors" style={{ background: period === p ? "#4a4a50" : "transparent", color: period === p ? "#fff" : "#b4b4bc" }}>{p}</button>)}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 md:col-span-2">
+        <button onClick={() => setOffset(offset + 1)} aria-label="Earlier period" className="h-10 w-10 grid place-items-center rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)" }}><Icon name="left" size={18} /></button>
+        <div className="text-center min-w-0">
+          <p className="text-sm font-semibold num">{rangeLabel(period, offset)}</p>
+          {offset > 0 ? <button onClick={() => setOffset(0)} className="text-xs" style={{ color: "var(--in)" }}>Back to latest</button> : <p className="text-xs" style={{ color: "var(--muted)" }}>Latest {period === "Weekly" ? "7 days" : period === "Monthly" ? "30 days" : "12 months"}</p>}
+        </div>
+        <button onClick={() => setOffset(Math.max(0, offset - 1))} disabled={offset === 0} aria-label="Later period" className="h-10 w-10 grid place-items-center rounded-full border disabled:opacity-30" style={{ background: "var(--surface)", borderColor: "var(--line)" }}><Icon name="right" size={18} /></button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 md:col-span-2">
+        {[["Income", earnAll.total, "var(--in)", "+"], ["Expenses", spendAll.total, "var(--out)", "−"], ["Net", Math.abs(net), net >= 0 ? "var(--in)" : "var(--out)", net >= 0 ? "+" : "−"]].map(([l, v, col, sg]) => (
+          <div key={l} className="rounded-[20px] p-3 min-w-0" style={{ background: "var(--surface)", border: "1px solid var(--line)" }}>
+            <p className="text-[11px]" style={{ color: "var(--muted)" }}>{l}</p>
+            <p className="num text-[15px] font-semibold mt-1 whitespace-nowrap" title={fmt(v)} style={{ color: col }}>{sg}{compact(toDisplay(v))}</p>
+          </div>
+        ))}
+      </div>
+
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Spend trend</h2>
+          <div className="text-right min-w-0"><p className="num text-xl font-bold break-words">{fmt(spend.total)}</p><p className="text-[11px]" style={{ color: "var(--muted)" }}>Total spent{spendCat ? " · " + spendCat : ""}</p></div>
+        </div>
+        <Chips options={OUT_CATS} value={spendCat} onChange={setSpendCat} color="#ef4444" onColor="#fff" label="Filter spending by category" />
+        <div className="glow-red relative" style={{ height: 210 }}>
+          {!chartsReady ? <div className="skeleton h-full w-full" /> : <R.ResponsiveContainer width="100%" height="100%">
+            <R.AreaChart data={spend.data} {...common}>
+              <defs><linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ef4444" stopOpacity=".5" /><stop offset="100%" stopColor="#ef4444" stopOpacity="0" /></linearGradient></defs>
+              {axis}
+              {peak && <R.ReferenceLine x={peak.label} stroke="#ef4444" strokeDasharray="3 3" strokeOpacity={0.7} />}
+              <R.Tooltip content={tip} cursor={{ stroke: "#ef4444", strokeDasharray: "3 3" }} />
+              <R.Area animationDuration={450} type="monotone" dataKey="value" stroke="#f87171" strokeWidth={2.5} fill="url(#gs)" activeDot={{ r: 6, fill: "#161618", stroke: "#ef4444", strokeWidth: 3 }} />
+              {peak && <R.ReferenceDot x={peak.label} y={peak.value} r={6} fill="#161618" stroke="#ef4444" strokeWidth={3} ifOverflow="extendDomain" />}
+            </R.AreaChart>
+          </R.ResponsiveContainer>}
+          {empty(spend) && <Empty text="No spending in this period" />}
+        </div>
+        <p className="text-xs mt-2" style={{ color: "var(--muted)" }}>Expenses {unit}. Tap the chart to see a value.</p>
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Earnings &amp; income</h2>
+          <div className="text-right min-w-0"><p className="num text-xl font-bold break-words">{fmt(earn.total)}</p><p className="text-[11px]" style={{ color: "var(--muted)" }}>Total earned{earnCat ? " · " + earnCat : ""}</p></div>
+        </div>
+        <Chips options={IN_CATS} value={earnCat} onChange={setEarnCat} color="#22c55e" onColor="#052e12" label="Filter income by source" />
+        <div className="glow-green relative" style={{ height: 210 }}>
+          {!chartsReady2 ? <div className="skeleton h-full w-full" /> : <R.ResponsiveContainer width="100%" height="100%">
+            <R.ComposedChart data={earn.data} {...common}>
+              <defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#22c55e" stopOpacity=".85" /><stop offset="100%" stopColor="#14532d" stopOpacity=".25" /></linearGradient></defs>
+              {axis}<R.Tooltip content={tip} cursor={{ fill: "#ffffff0d" }} />
+              <R.Bar animationDuration={450} dataKey="value" fill="url(#gb)" radius={[5, 5, 0, 0]} maxBarSize={20} />
+              <R.Line animationDuration={450} type="monotone" dataKey="value" stroke="#4ade80" strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: "#161618", stroke: "#4ade80", strokeWidth: 2.5 }} />
+            </R.ComposedChart>
+          </R.ResponsiveContainer>}
+          {empty(earn) && <Empty text="No income in this period" />}
+        </div>
+        <p className="text-xs mt-2" style={{ color: "var(--muted)" }}>Income {unit}. Tap a bar to see a value.</p>
+      </Card>
+
+      <section aria-label="Top expenses">
+        <div className="flex items-center justify-between mb-3 px-1">
+          <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>Top expenses</h2>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>Tap to filter the spend chart</p>
+        </div>
+        {topCats.length ? (
+          <div className="grid grid-cols-3 gap-2.5">
+            {topCats.map(([c, v, p]) => (
+              <button key={c} onClick={() => setSpendCat(spendCat === c ? null : c)} aria-pressed={spendCat === c} className="text-left rounded-[20px] p-3 min-w-0 border transition-colors" style={{ background: "var(--surface)", borderColor: spendCat === c ? CATS[c].color : "var(--line)" }}>
+                <p className="text-xs truncate flex items-center gap-1.5" style={{ color: "var(--muted)" }}><i className="h-2 w-2 rounded-full shrink-0" style={{ background: CATS[c].color }} />{c}</p>
+                <p className="num text-xl font-bold mt-1">{Math.round(p * 100)}%</p>
+                <p className="num text-[11px] mt-0.5 truncate" style={{ color: "var(--muted)" }}>{fmt(v)}</p>
+                <div className="h-1 rounded-full mt-2" style={{ background: "var(--surface-2)" }}><div className="h-1 rounded-full" style={{ width: `${p * 100}%`, background: CATS[c].color }} /></div>
+              </button>
+            ))}
+          </div>
+        ) : <p className="text-sm text-center py-6" style={{ color: "var(--muted)" }}>No expenses in this period.</p>}
+      </section>
+
+      <Card className="p-5">
+        <h2 className="text-base font-semibold" style={{ fontFamily: "var(--font-display)" }}>Cloud backup</h2>
+        <p className="text-xs mt-1 mb-3" style={{ color: "var(--muted)" }}>Keep your transactions, balance and settings in your own private cloud space.</p>
+        <CloudPanel {...cloudProps} />
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- edit sheet ---------- */
+function EditSheet({ editing, close, save, toDisplay, toInr, sym }) {
+  const [f, setF] = useState(null);
+  useEffect(() => { if (editing) setF({ ...editing, amountStr: String(Math.round(toDisplay(editing.amount) * 100) / 100) }); }, [editing]);
+  const submit = () => {
+    const n = parseFloat(f.amountStr);
+    if (!(n > 0)) return;
+    const { amountStr, ...rest } = f;
+    save({ ...rest, amount: Math.round(toInr(n) * 100) / 100 }); close();
+  };
+  const cats = f && f.type === "in" ? IN_CATS : OUT_CATS;
+  const fld = "rounded-2xl px-4 py-3 text-sm outline-none w-full min-w-0";
+  return (
+    <AnimatePresence>
+      {editing && f && (
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "rgba(0,0,0,.6)" }} onClick={close}>
+          <motion.div role="dialog" aria-label="Edit transaction" onClick={e => e.stopPropagation()} initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} transition={{ type: "spring", stiffness: 380, damping: 36 }}
+            className="w-full max-w-md rounded-t-[28px] p-5 border-t" style={{ background: "var(--surface)", borderColor: "var(--line)", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}>
+            <div className="flex items-center justify-between mb-4"><h3 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Edit transaction</h3><button onClick={close} aria-label="Close" className="p-2 rounded-full" style={{ background: "var(--surface-2)" }}><Icon name="close" size={16} /></button></div>
+            <div className="flex flex-col gap-3">
+              <div className="flex p-1 rounded-full" style={{ background: "var(--bg)" }}>
+                {[["out", "Expense"], ["in", "Income"]].map(([t, l]) => <button key={t} onClick={() => setF({ ...f, type: t, category: (t === "in" ? IN_CATS : OUT_CATS).includes(f.category) ? f.category : (t === "in" ? "Salary" : "Food") })} className="flex-1 py-2 rounded-full text-sm font-semibold" style={{ background: f.type === t ? (t === "in" ? "var(--in)" : "var(--out)") : "transparent", color: f.type === t ? (t === "in" ? "#052e12" : "#fff") : "var(--muted)" }}>{l}</button>)}
+              </div>
+              <label className="flex items-center gap-2 px-4 rounded-2xl" style={{ background: "var(--bg)" }}><span style={{ color: "var(--muted)" }}>{sym}</span><input id="e-amt" aria-label="Amount" inputMode="decimal" value={f.amountStr} onChange={e => setF({ ...f, amountStr: e.target.value })} className="num bg-transparent py-3 text-xl outline-none flex-1 min-w-0" /></label>
+              <div className="grid grid-cols-2 gap-2">
+                <select id="e-cat" aria-label="Category" value={f.category} onChange={e => setF({ ...f, category: e.target.value })} className={fld} style={{ background: "var(--bg)", color: "var(--fg)" }}>{cats.map(c => <option key={c}>{c}</option>)}</select>
+                <input id="e-date" aria-label="Date" type="date" value={f.date} max={todayIso()} onChange={e => e.target.value && setF({ ...f, date: e.target.value })} className={fld} style={{ background: "var(--bg)", color: "var(--fg)" }} />
+              </div>
+              <input id="e-note" aria-label="Note" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="Note" className={fld} style={{ background: "var(--bg)", color: "var(--fg)" }} />
+              <button onClick={submit} className="rounded-full py-3.5 font-semibold" style={{ background: "var(--fg)", color: "var(--fg-inv)" }}>Save changes</button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
