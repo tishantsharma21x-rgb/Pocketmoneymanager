@@ -590,14 +590,38 @@ function App() {
   const themeOf = t => (t === "home" ? THEME_LIGHT : THEME_DARK);
   const skipEnter = wentBack.current; 
   useEffect(() => { wentBack.current = false; });
+  // Slide direction follows the tab order: moving right slides in from the right.
+  const order = ["home", "calc", "cal", "stats"];
+  const lastTab = useRef(tab);
+  const dir = Math.sign(order.indexOf(tab) - order.indexOf(lastTab.current)) || 0;
+  useEffect(() => { lastTab.current = tab; }, [tab]);
+  const calm = useRef(!!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)).current;
+  // Build the other tabs once, off screen and one at a time while the phone is idle, so the first visit does not stall.
+  const [warm, setWarm] = useState(-1);
+  useEffect(() => {
+    if (state.onboarded === false) return;
+    const list = order.filter(t => t !== "home");
+    let i = 0, h, dead = false;
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 180));
+    const next = () => {
+      if (dead) return;
+      if (i >= list.length) { setWarm(-1); return; }
+      setWarm(i); i += 1;
+      h = setTimeout(() => idle(next, { timeout: 600 }), 260);
+    };
+    h = setTimeout(() => idle(next, { timeout: 1200 }), 900);
+    return () => { dead = true; clearTimeout(h); };
+  }, [state.onboarded]);
+  const warmTab = warm >= 0 ? order.filter(t => t !== "home")[warm] : null;
 
   return (
     <>
       <SwipeBack canGoBack={!!prevTab} onBack={goBack} topStyle={themeOf(tab)} prevStyle={prevTab ? themeOf(prevTab) : undefined} renderPrev={prevTab ? () => screen(prevTab, false) : null}>
-        <motion.div key={tab} className="h-full" initial={skipEnter ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+        <motion.div key={tab} className="h-full" style={{ willChange: "transform, opacity" }} initial={skipEnter ? false : { opacity: 0, x: calm ? 0 : dir * 26 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: calm ? 0.12 : 0.32, ease: [0.22, 1, 0.36, 1] }}>
           {screen(tab, true)}
         </motion.div>
       </SwipeBack>
+      {warmTab && warmTab !== tab && <div aria-hidden="true" inert="" style={{ position: "fixed", left: -10000, top: 0, width: "100vw", height: "100dvh", visibility: "hidden", pointerEvents: "none", contain: "strict" }}>{screen(warmTab, false)}</div>}
       <TabBar tabs={tabs} tab={tab} go={go} />
       <AnimatePresence>{!state.onboarded && <Onboarding key="onb" currency={currency} setCurrency={setCurrency} rate={rate} hasOwn={hasOwn} cloud={cloud} onDone={finishOnboarding} onRestore={cloudRestore} />}</AnimatePresence>
       <EditSheet editing={editing} close={() => setEditing(null)} save={save} {...ctx} />
