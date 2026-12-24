@@ -55,8 +55,13 @@
   button { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .tx-in { animation: txin .22s ease-out both; content-visibility: auto; contain-intrinsic-size: auto 76px; }
   @keyframes txin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .amt-ch { display: inline-block; white-space: pre; animation: amtin .22s cubic-bezier(.2,.8,.2,1) both; }
-  @keyframes amtin { from { opacity: 0; transform: translateY(14px) scale(.85); filter: blur(7px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  .amt-ch { display: inline-block; overflow: hidden; white-space: pre; vertical-align: bottom; line-height: 1.18; padding-bottom: .08em; margin-bottom: -.08em; transform-origin: 0 100%; }
+  .amt-in { display: inline-block; animation: amt-rise .46s cubic-bezier(.2,.9,.25,1.12) both; }
+  .amt-comma .amt-in { animation: amt-pop .34s ease .14s both; }
+  .amt-static .amt-in { animation: none; }
+  @keyframes amt-rise { from { transform: translateY(110%); opacity: .2 } to { transform: none; opacity: 1 } }
+  @keyframes amt-pop { from { opacity: 0; transform: translateY(30%) scale(.7) } to { opacity: 1; transform: none } }
+  @media (prefers-reduced-motion: reduce) { .amt-in, .amt-comma .amt-in { animation: none } }
   .key-btn { transition: transform .12s cubic-bezier(.3,.7,.4,1.4), filter .12s, background-color .25s, color .25s, box-shadow .25s; }
   .key-btn:active { transform: scale(.9); filter: brightness(1.3); }
   .key-btn.key-light:active { filter: brightness(.8); }
@@ -67,6 +72,15 @@
   .overflow-x-auto { touch-action: pan-x pan-y; }
   .recharts-text { fill: var(--muted); font-size: 11px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  /* Save flow */
+  @keyframes sv-breathe { from { transform: scale(1); opacity: .78 } to { transform: scale(1.1); opacity: 1 } }
+  .sv-breathe { animation: sv-breathe 3.4s ease-in-out infinite alternate; }
+  @keyframes sv-spin { to { transform: rotate(360deg) } }
+  .sv-spin { animation: sv-spin .9s linear infinite; }
+  @keyframes hold-shake { 0%, 100% { transform: translateX(0) } 20% { transform: translateX(-9px) } 40% { transform: translateX(8px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(3px) } }
+  .hold-shake { animation: hold-shake .38s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .sv-breathe, .hold-shake { animation: none !important } .sv-spin { animation-duration: 2.4s } }
 </style>
 
 </head>
