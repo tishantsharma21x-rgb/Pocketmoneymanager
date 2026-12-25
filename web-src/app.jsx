@@ -464,6 +464,65 @@ function TabBar({ tabs, tab, go }) {
   );
 }
 
+
+/* ---------- launch splash ---------- */
+const SPLASH_NAME = "Pocket Money Manager";
+const SPLASH_ITEMS = [
+  { k: "n1", kind: "note", x: -58, y: -104, r: -16, d: 0.62 },
+  { k: "n2", kind: "note", x: 2, y: -138, r: 5, d: 0.74 },
+  { k: "n3", kind: "note", x: 60, y: -98, r: 15, d: 0.86 },
+  { k: "c1", kind: "coin", x: -28, y: -70, r: 0, d: 0.96 },
+  { k: "c2", kind: "coin", x: 34, y: -62, r: 0, d: 1.04 },
+  { k: "c3", kind: "coin", x: 84, y: -48, r: 0, d: 1.12 },
+];
+function Splash({ onDone, calm }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, calm ? 1700 : 3100);
+    const skip = () => onDone();
+    window.addEventListener("keydown", skip);
+    return () => { clearTimeout(t); window.removeEventListener("keydown", skip); };
+  }, []);
+  return (
+    <motion.div
+      role="status" aria-label="Pocket Money Manager is starting"
+      onClick={onDone}
+      initial={false} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#0c0c0e", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#fff", overflow: "hidden", touchAction: "manipulation", cursor: "pointer", paddingTop: "env(safe-area-inset-top, 0px)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+    >
+      <div aria-hidden="true" className="sp-bg" />
+      <div style={{ position: "relative", width: 140, height: 112, marginTop: 40 }}>
+        <div className="sp-glow" />
+        <div className="sp-wallet" style={{ position: "absolute", inset: 0 }}>
+          <svg width="140" height="112" viewBox="0 0 140 112" style={{ position: "absolute", inset: 0 }} aria-hidden="true">
+            <defs>
+              <linearGradient id="sp-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#15803d" /><stop offset="1" stopColor="#0f5f2c" /></linearGradient>
+            </defs>
+            <rect x="4" y="14" width="132" height="94" rx="20" fill="url(#sp-back)" />
+          </svg>
+          {SPLASH_ITEMS.map(it => (
+            <span key={it.k} className={"sp-item sp-" + it.kind} style={{ "--x": it.x + "px", "--y": it.y + "px", "--r": it.r + "deg", animationDelay: (calm ? 0 : it.d) + "s" }}>₹</span>
+          ))}
+          <svg width="140" height="112" viewBox="0 0 140 112" style={{ position: "absolute", inset: 0 }} aria-hidden="true">
+            <defs>
+              <linearGradient id="sp-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#34d874" /><stop offset="1" stopColor="#16a34a" /></linearGradient>
+            </defs>
+            <rect x="0" y="40" width="140" height="68" rx="22" fill="url(#sp-front)" />
+            <path d="M14 52h112" stroke="rgba(255,255,255,.28)" strokeWidth="2" strokeLinecap="round" />
+            <rect x="94" y="62" width="46" height="28" rx="14" fill="#0f5f2c" />
+            <circle cx="112" cy="76" r="5.5" fill="#fff" />
+          </svg>
+        </div>
+      </div>
+      <h1 aria-label={SPLASH_NAME} style={{ margin: "34px 0 0", fontFamily: "var(--font-display)", fontWeight: 600, fontSize: "clamp(26px, 8vw, 36px)", letterSpacing: "-0.01em", lineHeight: 1.2, textAlign: "center", padding: "0 16px" }}>
+        {SPLASH_NAME.split("").map((c, i) => (
+          <span key={i} aria-hidden="true" className="sp-ch" style={{ animationDelay: (calm ? 0.1 : 1.3 + i * 0.035) + "s" }}><span className="sp-chi" style={{ animationDelay: (calm ? 0.1 : 1.3 + i * 0.035) + "s" }}>{c === " " ? "\u00a0" : c}</span></span>
+        ))}
+      </h1>
+      <p className="sp-tag" style={{ margin: "10px 0 0", fontSize: 13, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(255,255,255,.55)", animationDelay: (calm ? 0.3 : 2.15) + "s" }}>Every rupee, in its place</p>
+    </motion.div>
+  );
+}
+
 function App() {
   const [state, setState] = useState(() => {
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.txs) return { opening: 0, onboarded: false, autoSync: false, sound: true, ...s }; } catch {}
@@ -472,6 +531,8 @@ function App() {
   const { txs, currency, rate } = state;
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }, [state]);
 
+  // The launch splash plays on every start. Automated browsers skip it; add #splash to the address to force it.
+  const [splash, setSplash] = useState(() => location.hash === "#splash" || !navigator.webdriver);
   const [stack, setStack] = useState(["home"]);
   const tab = stack[stack.length - 1];
   const prevTab = stack.length > 1 ? stack[stack.length - 2] : null;
@@ -627,6 +688,7 @@ function App() {
       <TabBar tabs={tabs} tab={tab} go={go} />
       <AnimatePresence>{!state.onboarded && <Onboarding key="onb" currency={currency} setCurrency={setCurrency} rate={rate} hasOwn={hasOwn} cloud={cloud} onDone={finishOnboarding} onRestore={cloudRestore} />}</AnimatePresence>
       <EditSheet editing={editing} close={() => setEditing(null)} save={save} {...ctx} />
+      <AnimatePresence>{splash && <Splash key="splash" calm={calm} onDone={() => setSplash(false)} />}</AnimatePresence>
     </>
   );
 }

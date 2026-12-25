@@ -552,6 +552,42 @@ function TabBar({ tabs, tab, go }) {
     ))
   ));
 }
+const SPLASH_NAME = "Pocket Money Manager";
+const SPLASH_ITEMS = [
+  { k: "n1", kind: "note", x: -58, y: -104, r: -16, d: 0.62 },
+  { k: "n2", kind: "note", x: 2, y: -138, r: 5, d: 0.74 },
+  { k: "n3", kind: "note", x: 60, y: -98, r: 15, d: 0.86 },
+  { k: "c1", kind: "coin", x: -28, y: -70, r: 0, d: 0.96 },
+  { k: "c2", kind: "coin", x: 34, y: -62, r: 0, d: 1.04 },
+  { k: "c3", kind: "coin", x: 84, y: -48, r: 0, d: 1.12 }
+];
+function Splash({ onDone, calm }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, calm ? 1700 : 3100);
+    const skip = () => onDone();
+    window.addEventListener("keydown", skip);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("keydown", skip);
+    };
+  }, []);
+  return /* @__PURE__ */ React.createElement(
+    motion.div,
+    {
+      role: "status",
+      "aria-label": "Pocket Money Manager is starting",
+      onClick: onDone,
+      initial: false,
+      exit: { opacity: 0, scale: 1.04 },
+      transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
+      style: { position: "fixed", inset: 0, zIndex: 9999, background: "#0c0c0e", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#fff", overflow: "hidden", touchAction: "manipulation", cursor: "pointer", paddingTop: "env(safe-area-inset-top, 0px)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }
+    },
+    /* @__PURE__ */ React.createElement("div", { "aria-hidden": "true", className: "sp-bg" }),
+    /* @__PURE__ */ React.createElement("div", { style: { position: "relative", width: 140, height: 112, marginTop: 40 } }, /* @__PURE__ */ React.createElement("div", { className: "sp-glow" }), /* @__PURE__ */ React.createElement("div", { className: "sp-wallet", style: { position: "absolute", inset: 0 } }, /* @__PURE__ */ React.createElement("svg", { width: "140", height: "112", viewBox: "0 0 140 112", style: { position: "absolute", inset: 0 }, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("defs", null, /* @__PURE__ */ React.createElement("linearGradient", { id: "sp-back", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ React.createElement("stop", { offset: "0", stopColor: "#15803d" }), /* @__PURE__ */ React.createElement("stop", { offset: "1", stopColor: "#0f5f2c" }))), /* @__PURE__ */ React.createElement("rect", { x: "4", y: "14", width: "132", height: "94", rx: "20", fill: "url(#sp-back)" })), SPLASH_ITEMS.map((it) => /* @__PURE__ */ React.createElement("span", { key: it.k, className: "sp-item sp-" + it.kind, style: { "--x": it.x + "px", "--y": it.y + "px", "--r": it.r + "deg", animationDelay: (calm ? 0 : it.d) + "s" } }, "\u20B9")), /* @__PURE__ */ React.createElement("svg", { width: "140", height: "112", viewBox: "0 0 140 112", style: { position: "absolute", inset: 0 }, "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("defs", null, /* @__PURE__ */ React.createElement("linearGradient", { id: "sp-front", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ React.createElement("stop", { offset: "0", stopColor: "#34d874" }), /* @__PURE__ */ React.createElement("stop", { offset: "1", stopColor: "#16a34a" }))), /* @__PURE__ */ React.createElement("rect", { x: "0", y: "40", width: "140", height: "68", rx: "22", fill: "url(#sp-front)" }), /* @__PURE__ */ React.createElement("path", { d: "M14 52h112", stroke: "rgba(255,255,255,.28)", strokeWidth: "2", strokeLinecap: "round" }), /* @__PURE__ */ React.createElement("rect", { x: "94", y: "62", width: "46", height: "28", rx: "14", fill: "#0f5f2c" }), /* @__PURE__ */ React.createElement("circle", { cx: "112", cy: "76", r: "5.5", fill: "#fff" })))),
+    /* @__PURE__ */ React.createElement("h1", { "aria-label": SPLASH_NAME, style: { margin: "34px 0 0", fontFamily: "var(--font-display)", fontWeight: 600, fontSize: "clamp(26px, 8vw, 36px)", letterSpacing: "-0.01em", lineHeight: 1.2, textAlign: "center", padding: "0 16px" } }, SPLASH_NAME.split("").map((c, i) => /* @__PURE__ */ React.createElement("span", { key: i, "aria-hidden": "true", className: "sp-ch", style: { animationDelay: (calm ? 0.1 : 1.3 + i * 0.035) + "s" } }, /* @__PURE__ */ React.createElement("span", { className: "sp-chi", style: { animationDelay: (calm ? 0.1 : 1.3 + i * 0.035) + "s" } }, c === " " ? "\xA0" : c)))),
+    /* @__PURE__ */ React.createElement("p", { className: "sp-tag", style: { margin: "10px 0 0", fontSize: 13, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(255,255,255,.55)", animationDelay: (calm ? 0.3 : 2.15) + "s" } }, "Every rupee, in its place")
+  );
+}
 function App() {
   const [state, setState] = useState(() => {
     try {
@@ -568,6 +604,7 @@ function App() {
     } catch {
     }
   }, [state]);
+  const [splash, setSplash] = useState(() => location.hash === "#splash" || !navigator.webdriver);
   const [stack, setStack] = useState(["home"]);
   const tab = stack[stack.length - 1];
   const prevTab = stack.length > 1 ? stack[stack.length - 2] : null;
@@ -718,7 +755,7 @@ function App() {
     };
   }, [state.onboarded]);
   const warmTab = warm >= 0 ? order.filter((t) => t !== "home")[warm] : null;
-  return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(SwipeBack, { canGoBack: !!prevTab, onBack: goBack, topStyle: themeOf(tab), prevStyle: prevTab ? themeOf(prevTab) : void 0, renderPrev: prevTab ? () => screen(prevTab, false) : null }, /* @__PURE__ */ React.createElement(motion.div, { key: tab, className: "h-full", style: { willChange: "transform, opacity" }, initial: skipEnter ? false : { opacity: 0, x: calm ? 0 : dir * 26 }, animate: { opacity: 1, x: 0 }, transition: { duration: calm ? 0.12 : 0.32, ease: [0.22, 1, 0.36, 1] } }, screen(tab, true))), warmTab && warmTab !== tab && /* @__PURE__ */ React.createElement("div", { "aria-hidden": "true", inert: "", style: { position: "fixed", left: -1e4, top: 0, width: "100vw", height: "100dvh", visibility: "hidden", pointerEvents: "none", contain: "strict" } }, screen(warmTab, false)), /* @__PURE__ */ React.createElement(TabBar, { tabs, tab, go }), /* @__PURE__ */ React.createElement(AnimatePresence, null, !state.onboarded && /* @__PURE__ */ React.createElement(Onboarding, { key: "onb", currency, setCurrency, rate, hasOwn, cloud, onDone: finishOnboarding, onRestore: cloudRestore })), /* @__PURE__ */ React.createElement(EditSheet, { editing, close: () => setEditing(null), save, ...ctx }));
+  return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(SwipeBack, { canGoBack: !!prevTab, onBack: goBack, topStyle: themeOf(tab), prevStyle: prevTab ? themeOf(prevTab) : void 0, renderPrev: prevTab ? () => screen(prevTab, false) : null }, /* @__PURE__ */ React.createElement(motion.div, { key: tab, className: "h-full", style: { willChange: "transform, opacity" }, initial: skipEnter ? false : { opacity: 0, x: calm ? 0 : dir * 26 }, animate: { opacity: 1, x: 0 }, transition: { duration: calm ? 0.12 : 0.32, ease: [0.22, 1, 0.36, 1] } }, screen(tab, true))), warmTab && warmTab !== tab && /* @__PURE__ */ React.createElement("div", { "aria-hidden": "true", inert: "", style: { position: "fixed", left: -1e4, top: 0, width: "100vw", height: "100dvh", visibility: "hidden", pointerEvents: "none", contain: "strict" } }, screen(warmTab, false)), /* @__PURE__ */ React.createElement(TabBar, { tabs, tab, go }), /* @__PURE__ */ React.createElement(AnimatePresence, null, !state.onboarded && /* @__PURE__ */ React.createElement(Onboarding, { key: "onb", currency, setCurrency, rate, hasOwn, cloud, onDone: finishOnboarding, onRestore: cloudRestore })), /* @__PURE__ */ React.createElement(EditSheet, { editing, close: () => setEditing(null), save, ...ctx }), /* @__PURE__ */ React.createElement(AnimatePresence, null, splash && /* @__PURE__ */ React.createElement(Splash, { key: "splash", calm, onDone: () => setSplash(false) })));
 }
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 function FullscreenRow() {

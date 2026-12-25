@@ -81,6 +81,27 @@
   @keyframes hold-shake { 0%, 100% { transform: translateX(0) } 20% { transform: translateX(-9px) } 40% { transform: translateX(8px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(3px) } }
   .hold-shake { animation: hold-shake .38s ease-out; }
   @media (prefers-reduced-motion: reduce) { .sv-breathe, .hold-shake { animation: none !important } .sv-spin { animation-duration: 2.4s } }
+  /* launch splash */
+  .sp-bg { position: absolute; inset: 0; background: radial-gradient(60% 40% at 50% 38%, rgba(34,197,94,.16), transparent 70%), radial-gradient(70% 40% at 50% 100%, rgba(124,92,255,.16), transparent 70%); animation: sp-fade .8s ease-out both; }
+  .sp-glow { position: absolute; left: 50%; top: 56%; width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%; background: radial-gradient(closest-side, rgba(34,197,94,.42), rgba(34,197,94,0)); filter: blur(6px); opacity: 0; animation: sp-glow 2.6s ease-in-out .3s both; will-change: transform, opacity; }
+  .sp-wallet { animation: sp-wallet-in .7s cubic-bezier(.2,.9,.25,1.15) both; will-change: transform, opacity; }
+  .sp-item { position: absolute; left: 50%; top: 30px; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 700; opacity: 0; animation: sp-pop 1.7s cubic-bezier(.2,.8,.2,1) both; will-change: transform, opacity; }
+  .sp-note { width: 52px; height: 30px; margin-left: -26px; border-radius: 7px; font-size: 17px; color: #fff; background: linear-gradient(135deg, #4ade80, #16a34a); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35), 0 6px 14px rgba(0,0,0,.35); }
+  .sp-coin { width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; font-size: 13px; color: #14532d; background: linear-gradient(135deg, #fff, #d1d5db); box-shadow: inset 0 0 0 2px rgba(255,255,255,.7), 0 4px 10px rgba(0,0,0,.35); }
+  .sp-ch { display: inline-block; overflow: hidden; white-space: pre; vertical-align: bottom; line-height: 1.25; padding-bottom: .12em; margin-bottom: -.12em; }
+  .sp-chi { display: inline-block; opacity: 0; transform: translateY(110%); filter: blur(8px); animation: sp-rise .65s cubic-bezier(.22,1,.36,1) both; will-change: transform, opacity, filter; }
+  .sp-tag { opacity: 0; animation: sp-fade .7s ease-out both; }
+  @keyframes sp-wallet-in { from { opacity: 0; transform: translateY(22px) scale(.72) } to { opacity: 1; transform: none } }
+  @keyframes sp-glow { 0% { opacity: 0; transform: scale(.7) } 35% { opacity: 1 } 100% { opacity: .55; transform: scale(1.08) } }
+  @keyframes sp-pop {
+    0% { opacity: 0; transform: translate(0, 22px) rotate(0) scale(.7) }
+    12% { opacity: 1 }
+    52% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1) }
+    100% { opacity: 0; transform: translate(calc(var(--x) * 1.18), calc(var(--y) - 34px)) rotate(calc(var(--r) * 1.6)) scale(.94) }
+  }
+  @keyframes sp-rise { 0% { opacity: 0; transform: translateY(110%); filter: blur(8px) } 55% { opacity: 1 } 100% { opacity: 1; transform: none; filter: blur(0) } }
+  @keyframes sp-fade { from { opacity: 0 } to { opacity: 1 } }
+  @media (prefers-reduced-motion: reduce) { .sp-item { display: none } .sp-glow { animation: none; opacity: .5 } .sp-wallet { animation: sp-fade .3s both } .sp-chi { animation: sp-fade .4s both; transform: none; filter: none } }
 </style>
 
 </head>
