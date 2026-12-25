@@ -2,18 +2,21 @@
   "name": "pocket-money-manager",
   "version": "1.0.0",
   "private": true,
-  "description": "Pocket Money Manager - Android app (Capacitor)",
+  "description": "Pocket Money Manager - Android and iOS app (Capacitor)",
   "scripts": {
     "build:web": "node web-src/build.mjs",
     "sync": "npm run build:web && npx cap sync android",
     "open": "npx cap open android",
-    "apk": "npm run sync && cd android && ./gradlew assembleDebug"
+    "apk": "npm run sync && cd android && ./gradlew assembleDebug",
+    "sync:ios": "npm run build:web && npx cap sync ios",
+    "open:ios": "npx cap open ios"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
     "@capacitor/app": "^7.0.0",
     "@capacitor/cli": "^7.0.0",
-    "@capacitor/core": "^7.0.0"
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.6.11"
   },
   "devDependencies": {
     "@fontsource/inter": "^5.1.0",

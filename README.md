@@ -93,3 +93,43 @@ This project was generated and checked in a desktop browser with a simulated And
 It has not been compiled into an APK or run on a phone or emulator. The system-bar spacing
 (`adjustMarginsForEdgeToEdge: "force"` in `capacitor.config.json`), haptics, sounds and
 swipe gestures are the things to check first on a real device.
+
+
+---
+
+# iOS version
+
+The same app runs on iPhone through Capacitor. The Xcode project is in `ios/`.
+Apple only lets Xcode on a Mac build iOS apps, so there are three ways to get it on a phone.
+
+## Option A: build in the cloud (no Mac)
+
+1. Push this project to GitHub. The **Build iOS app (unsigned IPA)** workflow starts by itself, or run it from the Actions tab.
+2. When it finishes, download **PocketMoneyManager-ios-unsigned-ipa** from the bottom of the run page and unzip it.
+3. The IPA is **unsigned**, so iOS will not open it as it is. Sign and install it with a tool that uses your own Apple ID:
+   - **Sideloadly** (Windows or Mac): plug in the iPhone, drag the IPA in, enter your Apple ID.
+   - **AltStore** or **SideStore**: install the app from the IPA through your computer.
+   A free Apple ID works, but the app stops opening after 7 days and has to be installed again. A paid Apple Developer account ($99 a year) lasts a year.
+
+## Option B: build on a Mac
+
+```
+npm install
+npm run sync:ios        # builds the web files and runs pod install
+npm run open:ios        # opens Xcode
+```
+
+In Xcode choose the **App** target, then Signing & Capabilities, pick your Team, and change the Bundle Identifier if it is already taken. Choose your iPhone and press Run. This needs Xcode 15 or newer and CocoaPods (`sudo gem install cocoapods`).
+
+## Option C: App Store or TestFlight
+
+Needs a paid Apple Developer account. In Xcode use Product, then Archive, then Distribute App. The app already has a 1024px icon, a dark launch screen and `ITSAppUsesNonExemptEncryption` set to false.
+
+## What differs on iPhone
+
+- The app is portrait only and always dark, so the status bar text stays white.
+- Haptic taps are not available in iPhone web views, so the small vibrations are skipped.
+- The cash sounds follow the ringer switch: they are silent when the phone is on silent.
+- There is no back button, so use the swipe-back gesture from the left edge.
+- Safe areas under the notch and the home bar are handled by the page itself.
+- Backup works the same as on Android: Copy backup and Restore in Settings.
