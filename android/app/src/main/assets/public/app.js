@@ -50,6 +50,9 @@ const P = {
   cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   chart: "M5 20V10M12 20V4M19 20v-7",
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  check: "M5 12.5l4.5 4.5L19 7",
+  undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+  chev: "M6 9l6 6 6-6",
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   left: "M15 5l-7 7 7 7",
   right: "M9 5l7 7-7 7",
@@ -630,11 +633,31 @@ function App() {
     return a >= 1e3 ? `${sym}${+(v / 1e3).toFixed(1)}k` : `${sym}${Math.round(v)}`;
   };
   const sorted = useMemo(() => [...txs].sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id))), [txs]);
-  const totalIn = txs.reduce((s, t) => s + (t.type === "in" ? t.amount : 0), 0);
-  const totalOut = txs.reduce((s, t) => s + (t.type === "out" ? t.amount : 0), 0);
+  const liveTxs = useMemo(() => txs.filter((t) => !t.void), [txs]);
+  const totalIn = liveTxs.reduce((s, t) => s + (t.type === "in" ? t.amount : 0), 0);
+  const totalOut = liveTxs.reduce((s, t) => s + (t.type === "out" ? t.amount : 0), 0);
   const balance = (state.opening || 0) + totalIn - totalOut;
   const save = (tx) => setState((s) => ({ ...s, txs: s.txs.some((t) => t.id === tx.id) ? s.txs.map((t) => t.id === tx.id ? tx : t) : [...s.txs, tx] }));
-  const remove = (id) => setState((s) => ({ ...s, txs: s.txs.filter((t) => t.id !== id) }));
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (!toast) return;
+    const h = setTimeout(() => setToast(null), 5e3);
+    return () => clearTimeout(h);
+  }, [toast]);
+  const remove = (id) => {
+    const tx = state.txs.find((t) => t.id === id);
+    if (!tx) return;
+    setState((s) => ({ ...s, txs: s.txs.filter((t) => t.id !== id) }));
+    setToast({ k: Date.now(), msg: "Deleted " + (tx.note || tx.category), undo: () => setState((s) => s.txs.some((t) => t.id === tx.id) ? s : { ...s, txs: [...s.txs, tx] }) });
+  };
+  const toggleVoid = (id) => {
+    const tx = state.txs.find((t) => t.id === id);
+    if (!tx) return;
+    const was = !!tx.void;
+    const set = (v) => setState((s) => ({ ...s, txs: s.txs.map((t) => t.id === id ? { ...t, void: v || void 0 } : t) }));
+    set(!was);
+    setToast({ k: Date.now(), msg: was ? "Restored \xB7 counted again" : "Crossed out \xB7 not counted", undo: () => set(was) });
+  };
   const setCurrency = (c) => setState((s) => ({ ...s, currency: c }));
   const setRate = (r) => setState((s) => ({ ...s, rate: r }));
   const startAdd = (type, date) => {
@@ -673,7 +696,7 @@ function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("home-light", tab === "home");
   }, [tab]);
-  const ctx = { soundOn, cloudProps, headerProps, setCurrency, rate, txs, sorted, fmt, compact, sym, currency, toDisplay, toInr, save, remove, setEditing, startAdd, totalIn, totalOut, balance, draft, calDate, setCalDate, setTab: go };
+  const ctx = { soundOn, cloudProps, headerProps, setCurrency, rate, txs, sorted, fmt, compact, sym, currency, toDisplay, toInr, save, remove, toggleVoid, setEditing, startAdd, totalIn, totalOut, balance, draft, calDate, setCalDate, setTab: go };
   const mainRef = useRef(null);
   const topOp = useMotionValue(0), zeroOp = useMotionValue(0);
   useEffect(() => {
@@ -681,7 +704,7 @@ function App() {
     topOp.set(0);
   }, [tab]);
   const tabs = [["home", "Home", "home2"], ["calc", "Calculator", "calc"], ["cal", "Calendar", "cal"], ["stats", "Stats", "chart"]];
-  const screen = (t, live) => /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "mx-auto h-full w-full max-w-md md:max-w-[1280px] flex flex-col", style: { paddingTop: "env(safe-area-inset-top, 0px)", paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))" } }, t !== "home" && /* @__PURE__ */ React.createElement(Header, { ...headerProps }), /* @__PURE__ */ React.createElement("main", { ref: live ? mainRef : void 0, onScroll: live && t === "home" ? (e) => topOp.set(Math.min(1, e.currentTarget.scrollTop / 56)) : void 0, className: "scroll flex-1 min-h-0 overflow-y-auto overscroll-contain pb-32 -mx-4 px-4 " + (t === "home" ? "pt-3" : "pt-1") }, t === "home" && /* @__PURE__ */ React.createElement(Home, { ...ctx }), t === "calc" && /* @__PURE__ */ React.createElement(Calc, { ...ctx }), t === "cal" && /* @__PURE__ */ React.createElement(Cal, { ...ctx }), t === "stats" && /* @__PURE__ */ React.createElement(Stats, { ...ctx }))), t === "home" && /* @__PURE__ */ React.createElement(TopGlass, { op: live ? topOp : zeroOp }));
+  const screen = (t, live) => /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "mx-auto h-full w-full max-w-md md:max-w-[1280px] flex flex-col", style: { paddingTop: "env(safe-area-inset-top, 0px)", paddingLeft: "max(16px, env(safe-area-inset-left, 0px))", paddingRight: "max(16px, env(safe-area-inset-right, 0px))" } }, t !== "home" && /* @__PURE__ */ React.createElement(Header, { ...headerProps }), /* @__PURE__ */ React.createElement("main", { ref: live ? mainRef : void 0, onScroll: live && t === "home" ? (e) => topOp.set(Math.min(1, e.currentTarget.scrollTop / 56)) : void 0, className: "scroll flex-1 min-h-0 overflow-y-auto overscroll-contain pb-32 -mx-4 px-4 " + (t === "home" ? "pt-3" : "pt-1") }, t === "home" && /* @__PURE__ */ React.createElement(Home, { ...ctx }), t === "calc" && /* @__PURE__ */ React.createElement(Calc, { ...ctx }), t === "cal" && /* @__PURE__ */ React.createElement(Cal, { ...ctx }), t === "stats" && /* @__PURE__ */ React.createElement(Stats, { ...ctx, txs: liveTxs }))), t === "home" && /* @__PURE__ */ React.createElement(TopGlass, { op: live ? topOp : zeroOp }));
   useEffect(() => {
     const el = document.documentElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
@@ -755,7 +778,24 @@ function App() {
     };
   }, [state.onboarded]);
   const warmTab = warm >= 0 ? order.filter((t) => t !== "home")[warm] : null;
-  return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(SwipeBack, { canGoBack: !!prevTab, onBack: goBack, topStyle: themeOf(tab), prevStyle: prevTab ? themeOf(prevTab) : void 0, renderPrev: prevTab ? () => screen(prevTab, false) : null }, /* @__PURE__ */ React.createElement(motion.div, { key: tab, className: "h-full", style: { willChange: "transform, opacity" }, initial: skipEnter ? false : { opacity: 0, x: calm ? 0 : dir * 26 }, animate: { opacity: 1, x: 0 }, transition: { duration: calm ? 0.12 : 0.32, ease: [0.22, 1, 0.36, 1] } }, screen(tab, true))), warmTab && warmTab !== tab && /* @__PURE__ */ React.createElement("div", { "aria-hidden": "true", inert: "", style: { position: "fixed", left: -1e4, top: 0, width: "100vw", height: "100dvh", visibility: "hidden", pointerEvents: "none", contain: "strict" } }, screen(warmTab, false)), /* @__PURE__ */ React.createElement(TabBar, { tabs, tab, go }), /* @__PURE__ */ React.createElement(AnimatePresence, null, !state.onboarded && /* @__PURE__ */ React.createElement(Onboarding, { key: "onb", currency, setCurrency, rate, hasOwn, cloud, onDone: finishOnboarding, onRestore: cloudRestore })), /* @__PURE__ */ React.createElement(EditSheet, { editing, close: () => setEditing(null), save, ...ctx }), /* @__PURE__ */ React.createElement(AnimatePresence, null, splash && /* @__PURE__ */ React.createElement(Splash, { key: "splash", calm, onDone: () => setSplash(false) })));
+  return /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(SwipeBack, { canGoBack: !!prevTab, onBack: goBack, topStyle: themeOf(tab), prevStyle: prevTab ? themeOf(prevTab) : void 0, renderPrev: prevTab ? () => screen(prevTab, false) : null }, /* @__PURE__ */ React.createElement(motion.div, { key: tab, className: "h-full", style: { willChange: "transform, opacity" }, initial: skipEnter ? false : { opacity: 0, x: calm ? 0 : dir * 26 }, animate: { opacity: 1, x: 0 }, transition: { duration: calm ? 0.12 : 0.32, ease: [0.22, 1, 0.36, 1] } }, screen(tab, true))), warmTab && warmTab !== tab && /* @__PURE__ */ React.createElement("div", { "aria-hidden": "true", inert: "", style: { position: "fixed", left: -1e4, top: 0, width: "100vw", height: "100dvh", visibility: "hidden", pointerEvents: "none", contain: "strict" } }, screen(warmTab, false)), /* @__PURE__ */ React.createElement(TabBar, { tabs, tab, go }), /* @__PURE__ */ React.createElement(AnimatePresence, null, !state.onboarded && /* @__PURE__ */ React.createElement(Onboarding, { key: "onb", currency, setCurrency, rate, hasOwn, cloud, onDone: finishOnboarding, onRestore: cloudRestore })), /* @__PURE__ */ React.createElement(EditSheet, { editing, close: () => setEditing(null), save, ...ctx }), /* @__PURE__ */ React.createElement("div", { "aria-live": "polite", className: "fixed left-0 right-0 flex justify-center pointer-events-none", style: { bottom: "calc(env(safe-area-inset-bottom, 0px) + 96px)", zIndex: 70 } }, /* @__PURE__ */ React.createElement(AnimatePresence, null, toast && /* @__PURE__ */ React.createElement(
+    motion.div,
+    {
+      key: toast.k,
+      role: "status",
+      initial: { opacity: 0, y: 16, scale: 0.96 },
+      animate: { opacity: 1, y: 0, scale: 1 },
+      exit: { opacity: 0, y: 10, scale: 0.97 },
+      transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+      className: "pointer-events-auto flex items-center gap-4 rounded-full pl-5 pr-2 py-2 text-sm",
+      style: { background: "#1f1f23", color: "#fff", boxShadow: "0 12px 32px rgba(0,0,0,.35)", border: "1px solid #34343a", maxWidth: "calc(100vw - 32px)" }
+    },
+    /* @__PURE__ */ React.createElement("span", { className: "truncate" }, toast.msg),
+    /* @__PURE__ */ React.createElement("button", { onClick: () => {
+      toast.undo();
+      setToast(null);
+    }, className: "shrink-0 rounded-full px-3.5 py-1.5 font-semibold", style: { color: "#4ade80", background: "rgba(74,222,128,.12)" } }, "Undo")
+  ))), /* @__PURE__ */ React.createElement(AnimatePresence, null, splash && /* @__PURE__ */ React.createElement(Splash, { key: "splash", calm, onDone: () => setSplash(false) })));
 }
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 function FullscreenRow() {
@@ -845,14 +885,89 @@ const CatIcon = ({ cat, size = 44 }) => {
   const c = CATS[cat] || CATS.Other;
   return /* @__PURE__ */ React.createElement("span", { className: "grid place-items-center shrink-0 rounded-2xl", style: { width: size, height: size, background: c.color + "22", color: c.color } }, /* @__PURE__ */ React.createElement(Icon, { name: c.icon, size: size * 0.46 }));
 };
-function TxRow({ t, fmt, setEditing, remove, card }) {
-  const isIn = t.type === "in";
-  return /* @__PURE__ */ React.createElement("li", { className: "tx-in flex items-center gap-3 " + (card ? "p-3.5 rounded-[24px]" : "py-3"), style: card ? { background: "var(--surface)" } : void 0 }, /* @__PURE__ */ React.createElement(CatIcon, { cat: t.category }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("p", { className: "text-[15px] font-medium truncate" }, t.note || t.category), /* @__PURE__ */ React.createElement("p", { className: "text-xs truncate", style: { color: "var(--muted)" } }, t.category, " \xB7 ", prettyDate(t.date))), /* @__PURE__ */ React.createElement("div", { className: "text-right shrink-0" }, /* @__PURE__ */ React.createElement("p", { className: "num text-[15px] font-semibold", style: { color: isIn ? "var(--in)" : "var(--out)" } }, isIn ? "+" : "\u2212", " ", fmt(t.amount)), /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-1 mt-0.5" }, /* @__PURE__ */ React.createElement("button", { onClick: () => setEditing(t), "aria-label": "Edit " + (t.note || t.category), className: "p-1 rounded-lg", style: { color: "var(--muted)" } }, /* @__PURE__ */ React.createElement(Icon, { name: "edit", size: 14 })), /* @__PURE__ */ React.createElement("button", { onClick: () => remove(t.id), "aria-label": "Delete " + (t.note || t.category), className: "p-1 rounded-lg", style: { color: "var(--muted)" } }, /* @__PURE__ */ React.createElement(Icon, { name: "trash", size: 14 })))));
+const SWIPE_TH = 96;
+const ROW_SPRING = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 };
+function TxRow({ t, fmt, setEditing, remove, toggleVoid, card }) {
+  const isIn = t.type === "in", cut = !!t.void;
+  const x = useMotionValue(0);
+  const box = useRef(null);
+  const moved = useRef(false);
+  const armed = useRef({ l: false, r: false });
+  const leftW = useTransform(x, (v) => Math.max(0, v - 8));
+  const rightW = useTransform(x, (v) => Math.max(0, -v - 8));
+  const leftIco = useTransform(x, [0, 36, SWIPE_TH], [0, 0.6, 1]);
+  const rightIco = useTransform(x, [0, -36, -SWIPE_TH], [0, 0.6, 1]);
+  const leftSc = useTransform(x, [0, SWIPE_TH], [0.7, 1.12]);
+  const rightSc = useTransform(x, [0, -SWIPE_TH], [0.7, 1.12]);
+  useEffect(() => {
+    if (!x.on) return;
+    return x.on("change", (v) => {
+      const a = armed.current, l = v > SWIPE_TH, r = v < -SWIPE_TH;
+      if (l && !a.l || r && !a.r) {
+        try {
+          navigator.vibrate && navigator.vibrate(10);
+        } catch {
+        }
+      }
+      a.l = l;
+      a.r = r;
+    });
+  }, []);
+  const end = (_, info) => {
+    const w = box.current && box.current.offsetWidth || 360, o = info.offset.x, v = info.velocity.x;
+    if (o < -SWIPE_TH || v < -650 && o < -28) {
+      animateMV(x, -w - 30, { duration: 0.2, ease: "easeIn", onComplete: () => remove(t.id) });
+    } else if (o > SWIPE_TH || v > 650 && o > 28) {
+      toggleVoid(t.id);
+      animateMV(x, 0, ROW_SPRING);
+    } else animateMV(x, 0, ROW_SPRING);
+  };
+  const title = t.note || t.category;
+  const onKey = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setEditing(t);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      remove(t.id);
+    } else if (e.key === "x" || e.key === "X") {
+      e.preventDefault();
+      toggleVoid(t.id);
+    }
+  };
+  return /* @__PURE__ */ React.createElement(motion.li, { layout: false, exit: { height: 0, opacity: 0, paddingBottom: 0 }, transition: { duration: 0.26, ease: [0.22, 1, 0.36, 1] }, style: { overflow: "hidden", paddingBottom: card ? 10 : 0, borderColor: "var(--line)" } }, /* @__PURE__ */ React.createElement("div", { ref: box, className: "tx-fade relative overflow-hidden " + (card ? "rounded-[24px]" : "") }, /* @__PURE__ */ React.createElement("div", { "aria-hidden": "true", className: "absolute inset-0 flex items-center justify-between pointer-events-none" }, /* @__PURE__ */ React.createElement(motion.div, { className: "h-full grid place-items-center overflow-hidden", style: { width: leftW, borderRadius: 999, background: cut ? "#d4d4d8" : "#b7e4c7", color: cut ? "#27272a" : "#0b3d1f" } }, /* @__PURE__ */ React.createElement(motion.span, { style: { opacity: leftIco, scale: leftSc, display: "grid" } }, /* @__PURE__ */ React.createElement(Icon, { name: cut ? "undo" : "check", size: 22, stroke: 2.2 }))), /* @__PURE__ */ React.createElement(motion.div, { className: "h-full grid place-items-center overflow-hidden", style: { width: rightW, borderRadius: 999, background: "#f2b8b5", color: "#601410" } }, /* @__PURE__ */ React.createElement(motion.span, { style: { opacity: rightIco, scale: rightSc, display: "grid" } }, /* @__PURE__ */ React.createElement(Icon, { name: "trash", size: 22, stroke: 2 })))), /* @__PURE__ */ React.createElement(
+    motion.div,
+    {
+      "data-no-swipe": true,
+      role: "button",
+      tabIndex: 0,
+      onKeyDown: onKey,
+      onPointerDown: () => {
+        moved.current = false;
+      },
+      onDragStart: () => {
+        moved.current = true;
+      },
+      onClick: () => {
+        if (!moved.current) setEditing(t);
+      },
+      "aria-label": `${title}, ${isIn ? "income" : "expense"} ${fmt(t.amount)}${cut ? ", crossed out" : ""}. Enter to edit, Delete to remove, X to cross out`,
+      drag: "x",
+      dragDirectionLock: true,
+      dragMomentum: false,
+      dragElastic: 0,
+      onDragEnd: end,
+      className: "relative flex items-center gap-3 " + (card ? "p-3.5 rounded-[24px]" : "py-3"),
+      style: { x, background: "var(--surface)", touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none", cursor: "grab", outlineOffset: -2 }
+    },
+    /* @__PURE__ */ React.createElement("span", { style: { opacity: cut ? 0.5 : 1, transition: "opacity .3s", display: "contents" } }, /* @__PURE__ */ React.createElement(CatIcon, { cat: t.category }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("p", { className: "text-[15px] font-medium truncate" }, /* @__PURE__ */ React.createElement("span", { className: "strike" + (cut ? " on" : "") }, title)), /* @__PURE__ */ React.createElement("p", { className: "text-xs truncate", style: { color: "var(--muted)" } }, t.category, " \xB7 ", prettyDate(t.date), cut ? " \xB7 Not counted" : "")), /* @__PURE__ */ React.createElement("div", { className: "text-right shrink-0" }, /* @__PURE__ */ React.createElement("p", { className: "num text-[15px] font-semibold", style: { color: isIn ? "var(--in)" : "var(--out)" } }, /* @__PURE__ */ React.createElement("span", { className: "strike" + (cut ? " on" : "") }, isIn ? "+" : "\u2212", " ", fmt(t.amount)))))
+  )));
 }
-const TxList = ({ items, cards, ...p }) => /* @__PURE__ */ React.createElement("ul", { className: cards ? "flex flex-col gap-2.5" : "divide-y", style: { borderColor: "var(--line)" } }, items.map((t) => /* @__PURE__ */ React.createElement(TxRow, { key: t.id, t, card: cards, ...p })));
+const TxList = ({ items, cards, ...p }) => /* @__PURE__ */ React.createElement("ul", { className: cards ? "flex flex-col" : "divide-y", style: { borderColor: "var(--line)" } }, /* @__PURE__ */ React.createElement(AnimatePresence, { initial: false }, items.map((t) => /* @__PURE__ */ React.createElement(TxRow, { key: t.id, t, card: cards, ...p }))));
 const DARK_VARS = { "--bg": "#0c0c0e", "--fg-inv": "#111111", "--surface": "#222226", "--surface-2": "#2e2e33", "--line": "#34343a", "--fg": "#ffffff", "--muted": "#9a9aa3" };
 const heroBtn = { background: "linear-gradient(180deg,#2e2e32,#151517)", border: "1px solid #3a3a40", color: "#fff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" };
-function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, remove, headerProps, currency, setCurrency, rate }) {
+function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, remove, toggleVoid, headerProps, currency, setCurrency, rate }) {
   const [limit, setLimit] = useState(8);
   const items = sorted.slice(0, limit);
   const other = currency === "INR" ? "USD" : "INR";
@@ -867,7 +982,7 @@ function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, r
       style: { fontSize: "clamp(34px, 11.5vw, 54px)", backgroundImage: "linear-gradient(90deg,#ffffff 0%,#ffffff 50%,#74747a 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent" }
     },
     fmt(balance)
-  ), /* @__PURE__ */ React.createElement("div", { className: "mt-3" }, /* @__PURE__ */ React.createElement("button", { onClick: () => setCurrency(other), "aria-label": "Show balance in " + other, className: "inline-flex items-center gap-2 text-[15px] rounded-full px-2 py-1", style: { color: "#d4d4d8" } }, /* @__PURE__ */ React.createElement("span", { className: "num" }, otherStr), /* @__PURE__ */ React.createElement("svg", { width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("path", { d: "M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" }))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-3 mt-9" }, /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("in"), className: "flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium", style: heroBtn }, /* @__PURE__ */ React.createElement(Icon, { name: "up", size: 16, className: "rotate-180" }), "Income"), /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("out"), "aria-label": "Add transaction", className: "h-14 w-14 shrink-0 rounded-full grid place-items-center", style: heroBtn }, /* @__PURE__ */ React.createElement(Icon, { name: "plus", size: 26, stroke: 1.6 })), /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("out"), className: "flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium", style: heroBtn }, /* @__PURE__ */ React.createElement(Icon, { name: "up", size: 16 }), "Expense")), /* @__PURE__ */ React.createElement("div", { className: "flex justify-center mt-8" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium", style: { ...heroBtn, borderColor: "#34343a" } }, /* @__PURE__ */ React.createElement("i", { className: "h-1.5 w-1.5 rounded-full", style: { background: "#22c55e" } }), "Saved on this device"))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3" }, [["Money in", totalIn, "var(--in)", "down"], ["Money out", totalOut, "var(--out)", "up"]].map(([l, v, col, ic]) => /* @__PURE__ */ React.createElement("div", { key: l, className: "rounded-[28px] p-4 min-w-0", style: { background: "var(--surface)" } }, /* @__PURE__ */ React.createElement("span", { className: "h-9 w-9 rounded-xl grid place-items-center", style: { background: col === "var(--in)" ? "#22c55e22" : "#ef444422", color: col } }, /* @__PURE__ */ React.createElement(Icon, { name: ic, size: 18 })), /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-3", style: { color: "var(--muted)" } }, l), /* @__PURE__ */ React.createElement("p", { className: "num text-lg font-semibold mt-0.5 break-words" }, fmt(v)))))), /* @__PURE__ */ React.createElement("section", { "aria-label": "Transaction history" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-1 mb-3" }, /* @__PURE__ */ React.createElement("h2", { className: "text-[17px] font-medium", style: { fontFamily: "var(--font-display)" } }, "Transactions"), /* @__PURE__ */ React.createElement("button", { onClick: () => setLimit(limit > 8 ? 8 : 30), className: "text-sm", style: { color: "var(--muted)" } }, limit > 8 ? "Show less" : "View all")), items.length ? /* @__PURE__ */ React.createElement(TxList, { cards: true, items, fmt, setEditing, remove }) : /* @__PURE__ */ React.createElement("p", { className: "py-8 text-center text-sm", style: { color: "var(--muted)" } }, "No transactions yet. Tap + to add your first one."), limit > 8 && limit < sorted.length && /* @__PURE__ */ React.createElement("button", { onClick: () => setLimit(limit + 30), className: "w-full mt-3 rounded-2xl py-3 text-sm font-medium", style: { background: "var(--surface)", color: "var(--muted)" } }, "Show more")));
+  ), /* @__PURE__ */ React.createElement("div", { className: "mt-3" }, /* @__PURE__ */ React.createElement("button", { onClick: () => setCurrency(other), "aria-label": "Show balance in " + other, className: "inline-flex items-center gap-2 text-[15px] rounded-full px-2 py-1", style: { color: "#d4d4d8" } }, /* @__PURE__ */ React.createElement("span", { className: "num" }, otherStr), /* @__PURE__ */ React.createElement("svg", { width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("path", { d: "M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" }))))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-3 mt-9" }, /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("in"), className: "flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium", style: heroBtn }, /* @__PURE__ */ React.createElement(Icon, { name: "up", size: 16, className: "rotate-180" }), "Income"), /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("out"), "aria-label": "Add transaction", className: "h-14 w-14 shrink-0 rounded-full grid place-items-center", style: heroBtn }, /* @__PURE__ */ React.createElement(Icon, { name: "plus", size: 26, stroke: 1.6 })), /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("out"), className: "flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium", style: heroBtn }, /* @__PURE__ */ React.createElement(Icon, { name: "up", size: 16 }), "Expense")), /* @__PURE__ */ React.createElement("div", { className: "flex justify-center mt-8" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium", style: { ...heroBtn, borderColor: "#34343a" } }, /* @__PURE__ */ React.createElement("i", { className: "h-1.5 w-1.5 rounded-full", style: { background: "#22c55e" } }), "Saved on this device"))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-3" }, [["Money in", totalIn, "var(--in)", "down"], ["Money out", totalOut, "var(--out)", "up"]].map(([l, v, col, ic]) => /* @__PURE__ */ React.createElement("div", { key: l, className: "rounded-[28px] p-4 min-w-0", style: { background: "var(--surface)" } }, /* @__PURE__ */ React.createElement("span", { className: "h-9 w-9 rounded-xl grid place-items-center", style: { background: col === "var(--in)" ? "#22c55e22" : "#ef444422", color: col } }, /* @__PURE__ */ React.createElement(Icon, { name: ic, size: 18 })), /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-3", style: { color: "var(--muted)" } }, l), /* @__PURE__ */ React.createElement("p", { className: "num text-lg font-semibold mt-0.5 break-words" }, fmt(v)))))), /* @__PURE__ */ React.createElement("section", { "aria-label": "Transaction history" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-baseline justify-between px-1 mb-3" }, /* @__PURE__ */ React.createElement("h2", { className: "text-[17px] font-medium", style: { fontFamily: "var(--font-display)" } }, "Transactions"), items.length > 0 && /* @__PURE__ */ React.createElement("span", { className: "text-xs", style: { color: "var(--muted)" } }, "Swipe right to cross out, left to delete")), items.length ? /* @__PURE__ */ React.createElement(TxList, { cards: true, items, fmt, setEditing, remove, toggleVoid }) : /* @__PURE__ */ React.createElement("p", { className: "py-8 text-center text-sm", style: { color: "var(--muted)" } }, "No transactions yet. Tap + to add your first one."), sorted.length > 8 && /* @__PURE__ */ React.createElement("div", { className: "mt-2 flex flex-col gap-2.5" }, limit === 8 && /* @__PURE__ */ React.createElement("button", { onClick: () => setLimit(30), className: "w-full h-12 rounded-full inline-flex items-center justify-center gap-2 text-sm font-semibold", style: { background: "var(--fg)", color: "var(--fg-inv)" } }, "View all ", sorted.length, " transactions", /* @__PURE__ */ React.createElement(Icon, { name: "chev", size: 16, stroke: 2.2 })), limit > 8 && limit < sorted.length && /* @__PURE__ */ React.createElement("button", { onClick: () => setLimit(limit + 30), className: "w-full h-12 rounded-full inline-flex items-center justify-center gap-2 text-sm font-semibold", style: { background: "var(--fg)", color: "var(--fg-inv)" } }, "Show more", /* @__PURE__ */ React.createElement(Icon, { name: "chev", size: 16, stroke: 2.2 })), limit > 8 && /* @__PURE__ */ React.createElement("button", { onClick: () => setLimit(8), className: "w-full h-11 rounded-full text-sm font-medium", style: { background: "var(--surface)", color: "var(--muted)" } }, "Show less"))));
 }
 let _ac = null, _noise = null;
 function audioCtx() {
@@ -1506,7 +1621,7 @@ function Calc({ draft, save, remove, sym, currency, rate, toInr, toDisplay, setT
     c
   ))), /* @__PURE__ */ React.createElement(Card, { className: "p-4" }, /* @__PURE__ */ React.createElement("p", { className: "num flex justify-center min-h-[22px] text-base", style: { color: "var(--muted)" } }, /* @__PURE__ */ React.createElement(AnimatedAmount, { text: topText })), /* @__PURE__ */ React.createElement("p", { className: "num flex justify-center items-center font-bold mt-1" + (shakeOn ? " hold-shake" : ""), style: { height: 66, fontSize: mainSize, lineHeight: 1.18, color: warn && !limit ? "var(--out)" : type === "in" ? "var(--in)" : "var(--fg)", transition: "color .3s ease" } }, /* @__PURE__ */ React.createElement(AnimatedAmount, { text: mainText, prefix: sym })), /* @__PURE__ */ React.createElement("div", { className: "relative h-[22px] mt-1 text-[13px] font-medium", "aria-live": "polite" }, /* @__PURE__ */ React.createElement("span", { className: "absolute inset-0 grid place-items-center num", style: { color: "var(--muted)", ...slotStyle(!warn) } }, convText), /* @__PURE__ */ React.createElement("span", { className: "absolute inset-0 grid place-items-center", style: { color: "var(--out)", ...slotStyle(!!warn) } }, warn || lastWarn.current)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-[1fr_auto] gap-2 mt-3" }, /* @__PURE__ */ React.createElement("input", { id: "note", "aria-label": "Note", value: note, onChange: (e) => setNote(e.target.value), placeholder: "Add a note", className: "min-w-0 rounded-2xl px-4 py-3 text-sm outline-none", style: { background: "var(--bg)", color: "var(--fg)" } }), /* @__PURE__ */ React.createElement("input", { id: "date", "aria-label": "Date", type: "date", value: date, max: todayIso(), onChange: (e) => e.target.value && setDate(e.target.value), className: "rounded-2xl px-3 py-3 text-sm outline-none", style: { background: "var(--bg)", color: "var(--fg)" } })))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-4 gap-2" }, keys.map(([k, kind]) => /* @__PURE__ */ React.createElement(Key, { key: k, k, kind, type, h: hRef }))), err && /* @__PURE__ */ React.createElement("p", { role: "alert", className: "text-sm text-center", style: { color: "var(--out)" } }, err), /* @__PURE__ */ React.createElement(SaveFlow, { type, ready: result !== null && result > 0 && !over, blockMsg: over ? "Above the amount limit" : "", onSave: submit, onUndo: undoSave, onRecat: recat, cats, fmtAmt, soundOn })));
 }
-function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
+function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove, toggleVoid }) {
   const sel = parse(calDate);
   const [view, setView] = useState({ y: sel.getFullYear(), m: sel.getMonth() });
   const byDay = useMemo(() => {
@@ -1526,8 +1641,8 @@ function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
     setView({ y: d.getFullYear(), m: d.getMonth() });
   };
   const list = byDay[calDate] || [];
-  const spent = list.filter((t) => t.type === "out").reduce((s, t) => s + t.amount, 0);
-  const earned = list.filter((t) => t.type === "in").reduce((s, t) => s + t.amount, 0);
+  const spent = list.filter((t) => t.type === "out" && !t.void).reduce((s, t) => s + t.amount, 0);
+  const earned = list.filter((t) => t.type === "in" && !t.void).reduce((s, t) => s + t.amount, 0);
   const tI = todayIso();
   return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-6 md:items-start" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("h2", { className: "text-3xl font-bold", style: { fontFamily: "var(--font-display)" } }, MONTHS[view.m], " ", /* @__PURE__ */ React.createElement("span", { style: { color: "var(--muted)" } }, view.y)), /* @__PURE__ */ React.createElement("div", { className: "flex gap-1" }, [[-1, "left", "Previous month"], [1, "right", "Next month"]].map(([n, ic, l]) => /* @__PURE__ */ React.createElement("button", { key: n, onClick: () => shift(n), "aria-label": l, className: "h-10 w-10 grid place-items-center rounded-full border", style: { background: "var(--surface)", borderColor: "var(--line)" } }, /* @__PURE__ */ React.createElement(Icon, { name: ic, size: 18 }))))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-7 gap-1.5 mb-1.5" }, ["S", "M", "T", "W", "T", "F", "S"].map((d, i) => /* @__PURE__ */ React.createElement("span", { key: i, className: "text-center text-[11px] font-medium", style: { color: "var(--muted)" } }, d))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-7 gap-1.5" }, cells.map((d, i) => {
     if (!d) return /* @__PURE__ */ React.createElement("span", { key: i });
@@ -1548,7 +1663,7 @@ function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
       /* @__PURE__ */ React.createElement("span", { className: "num text-sm font-medium" }, d),
       /* @__PURE__ */ React.createElement("span", { className: "flex gap-1 h-1.5" }, hasIn && /* @__PURE__ */ React.createElement("i", { className: "h-1.5 w-1.5 rounded-full", style: { background: "var(--in)" } }), hasOut && /* @__PURE__ */ React.createElement("i", { className: "h-1.5 w-1.5 rounded-full", style: { background: "var(--out)" } }))
     );
-  })))), /* @__PURE__ */ React.createElement(Card, { className: "p-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold" }, longDate(calDate)), /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-0.5", style: { color: "var(--muted)" } }, list.length, " ", list.length === 1 ? "transaction" : "transactions")), /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("out", calDate), className: "shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold", style: { background: "var(--fg)", color: "#111" } }, /* @__PURE__ */ React.createElement(Icon, { name: "plus", size: 16 }), "Add entry")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 mt-4" }, /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl p-3", style: { background: "var(--surface-2)" } }, /* @__PURE__ */ React.createElement("p", { className: "text-xs", style: { color: "var(--muted)" } }, "Spent"), /* @__PURE__ */ React.createElement("p", { className: "num font-semibold break-words", style: { color: "var(--out)" } }, fmt(spent))), /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl p-3", style: { background: "var(--surface-2)" } }, /* @__PURE__ */ React.createElement("p", { className: "text-xs", style: { color: "var(--muted)" } }, "Earned"), /* @__PURE__ */ React.createElement("p", { className: "num font-semibold break-words", style: { color: "var(--in)" } }, fmt(earned)))), list.length ? /* @__PURE__ */ React.createElement(TxList, { items: list, fmt, setEditing, remove }) : /* @__PURE__ */ React.createElement("p", { className: "py-6 text-center text-sm", style: { color: "var(--muted)" } }, "Nothing recorded on this day.")));
+  })))), /* @__PURE__ */ React.createElement(Card, { className: "p-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "text-sm font-semibold" }, longDate(calDate)), /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-0.5", style: { color: "var(--muted)" } }, list.length, " ", list.length === 1 ? "transaction" : "transactions")), /* @__PURE__ */ React.createElement("button", { onClick: () => startAdd("out", calDate), className: "shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold", style: { background: "var(--fg)", color: "#111" } }, /* @__PURE__ */ React.createElement(Icon, { name: "plus", size: 16 }), "Add entry")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 mt-4" }, /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl p-3", style: { background: "var(--surface-2)" } }, /* @__PURE__ */ React.createElement("p", { className: "text-xs", style: { color: "var(--muted)" } }, "Spent"), /* @__PURE__ */ React.createElement("p", { className: "num font-semibold break-words", style: { color: "var(--out)" } }, fmt(spent))), /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl p-3", style: { background: "var(--surface-2)" } }, /* @__PURE__ */ React.createElement("p", { className: "text-xs", style: { color: "var(--muted)" } }, "Earned"), /* @__PURE__ */ React.createElement("p", { className: "num font-semibold break-words", style: { color: "var(--in)" } }, fmt(earned)))), list.length ? /* @__PURE__ */ React.createElement(TxList, { items: list, fmt, setEditing, remove, toggleVoid }) : /* @__PURE__ */ React.createElement("p", { className: "py-6 text-center text-sm", style: { color: "var(--muted)" } }, "Nothing recorded on this day.")));
 }
 function periodRange(period, offset) {
   const now = /* @__PURE__ */ new Date();

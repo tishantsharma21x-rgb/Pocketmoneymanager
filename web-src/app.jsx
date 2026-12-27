@@ -49,6 +49,9 @@ const P = {
   cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   chart: "M5 20V10M12 20V4M19 20v-7",
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  check: "M5 12.5l4.5 4.5L19 7",
+  undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+  chev: "M6 9l6 6 6-6",
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   left: "M15 5l-7 7 7 7",
   right: "M9 5l7 7-7 7",
@@ -559,12 +562,26 @@ function App() {
   };
 
   const sorted = useMemo(() => [...txs].sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id))), [txs]);
-  const totalIn = txs.reduce((s, t) => s + (t.type === "in" ? t.amount : 0), 0);
-  const totalOut = txs.reduce((s, t) => s + (t.type === "out" ? t.amount : 0), 0);
+  const liveTxs = useMemo(() => txs.filter(t => !t.void), [txs]); // crossed-out entries are kept but not counted
+  const totalIn = liveTxs.reduce((s, t) => s + (t.type === "in" ? t.amount : 0), 0);
+  const totalOut = liveTxs.reduce((s, t) => s + (t.type === "out" ? t.amount : 0), 0);
   const balance = (state.opening || 0) + totalIn - totalOut;
 
   const save = tx => setState(s => ({ ...s, txs: s.txs.some(t => t.id === tx.id) ? s.txs.map(t => (t.id === tx.id ? tx : t)) : [...s.txs, tx] }));
-  const remove = id => setState(s => ({ ...s, txs: s.txs.filter(t => t.id !== id) }));
+  const [toast, setToast] = useState(null);
+  useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), 5000); return () => clearTimeout(h); }, [toast]);
+  const remove = id => {
+    const tx = state.txs.find(t => t.id === id); if (!tx) return;
+    setState(s => ({ ...s, txs: s.txs.filter(t => t.id !== id) }));
+    setToast({ k: Date.now(), msg: "Deleted " + (tx.note || tx.category), undo: () => setState(s => (s.txs.some(t => t.id === tx.id) ? s : { ...s, txs: [...s.txs, tx] })) });
+  };
+  const toggleVoid = id => {
+    const tx = state.txs.find(t => t.id === id); if (!tx) return;
+    const was = !!tx.void;
+    const set = v => setState(s => ({ ...s, txs: s.txs.map(t => (t.id === id ? { ...t, void: v || undefined } : t)) }));
+    set(!was);
+    setToast({ k: Date.now(), msg: was ? "Restored · counted again" : "Crossed out · not counted", undo: () => set(was) });
+  };
   const setCurrency = c => setState(s => ({ ...s, currency: c }));
   const setRate = r => setState(s => ({ ...s, rate: r }));
   const startAdd = (type, date) => { setDraft({ type, date: date || todayIso(), n: Math.random() }); go("calc"); };
@@ -597,7 +614,7 @@ function App() {
   const soundOn = state.sound !== false;
   const headerProps = { soundOn, setSoundOn, currency, setCurrency, rate, setRate, open: settingsOpen, setOpen: setSettingsOpen, openingDisplay, setOpeningDisplay, cloudProps };
   useEffect(() => { document.documentElement.classList.toggle("home-light", tab === "home"); }, [tab]);
-  const ctx = { soundOn, cloudProps, headerProps, setCurrency, rate, txs, sorted, fmt, compact, sym, currency, toDisplay, toInr, save, remove, setEditing, startAdd, totalIn, totalOut, balance, draft, calDate, setCalDate, setTab: go };
+  const ctx = { soundOn, cloudProps, headerProps, setCurrency, rate, txs, sorted, fmt, compact, sym, currency, toDisplay, toInr, save, remove, toggleVoid, setEditing, startAdd, totalIn, totalOut, balance, draft, calDate, setCalDate, setTab: go };
 
   const mainRef = useRef(null);
   const topOp = useMotionValue(0), zeroOp = useMotionValue(0);
@@ -612,7 +629,7 @@ function App() {
         {t === "home" && <Home {...ctx} />}
         {t === "calc" && <Calc {...ctx} />}
         {t === "cal" && <Cal {...ctx} />}
-        {t === "stats" && <Stats {...ctx} />}
+        {t === "stats" && <Stats {...ctx} txs={liveTxs} />}
       </main>
     </div>
     {t === "home" && <TopGlass op={live ? topOp : zeroOp} />}
@@ -688,6 +705,17 @@ function App() {
       <TabBar tabs={tabs} tab={tab} go={go} />
       <AnimatePresence>{!state.onboarded && <Onboarding key="onb" currency={currency} setCurrency={setCurrency} rate={rate} hasOwn={hasOwn} cloud={cloud} onDone={finishOnboarding} onRestore={cloudRestore} />}</AnimatePresence>
       <EditSheet editing={editing} close={() => setEditing(null)} save={save} {...ctx} />
+      <div aria-live="polite" className="fixed left-0 right-0 flex justify-center pointer-events-none" style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 96px)", zIndex: 70 }}>
+        <AnimatePresence>
+          {toast && (
+            <motion.div key={toast.k} role="status" initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.97 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto flex items-center gap-4 rounded-full pl-5 pr-2 py-2 text-sm" style={{ background: "#1f1f23", color: "#fff", boxShadow: "0 12px 32px rgba(0,0,0,.35)", border: "1px solid #34343a", maxWidth: "calc(100vw - 32px)" }}>
+              <span className="truncate">{toast.msg}</span>
+              <button onClick={() => { toast.undo(); setToast(null); }} className="shrink-0 rounded-full px-3.5 py-1.5 font-semibold" style={{ color: "#4ade80", background: "rgba(74,222,128,.12)" }}>Undo</button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
       <AnimatePresence>{splash && <Splash key="splash" calm={calm} onDone={() => setSplash(false)} />}</AnimatePresence>
     </>
   );
@@ -809,35 +837,89 @@ const CatIcon = ({ cat, size = 44 }) => {
   const c = CATS[cat] || CATS.Other;
   return <span className="grid place-items-center shrink-0 rounded-2xl" style={{ width: size, height: size, background: c.color + "22", color: c.color }}><Icon name={c.icon} size={size * 0.46} /></span>;
 };
-function TxRow({ t, fmt, setEditing, remove, card }) {
-  const isIn = t.type === "in";
+const SWIPE_TH = 96;
+const ROW_SPRING = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 };
+/* A transaction row you can swipe: right crosses it out (or restores it), left deletes it. */
+function TxRow({ t, fmt, setEditing, remove, toggleVoid, card }) {
+  const isIn = t.type === "in", cut = !!t.void;
+  const x = useMotionValue(0);
+  const box = useRef(null);
+  const moved = useRef(false);
+  const armed = useRef({ l: false, r: false });
+  const leftW = useTransform(x, v => Math.max(0, v - 8));
+  const rightW = useTransform(x, v => Math.max(0, -v - 8));
+  const leftIco = useTransform(x, [0, 36, SWIPE_TH], [0, 0.6, 1]);
+  const rightIco = useTransform(x, [0, -36, -SWIPE_TH], [0, 0.6, 1]);
+  const leftSc = useTransform(x, [0, SWIPE_TH], [0.7, 1.12]);
+  const rightSc = useTransform(x, [0, -SWIPE_TH], [0.7, 1.12]);
+  useEffect(() => {
+    if (!x.on) return;
+    return x.on("change", v => {
+      const a = armed.current, l = v > SWIPE_TH, r = v < -SWIPE_TH;
+      if ((l && !a.l) || (r && !a.r)) { try { navigator.vibrate && navigator.vibrate(10); } catch {} }
+      a.l = l; a.r = r;
+    });
+  }, []);
+  const end = (_, info) => {
+    const w = (box.current && box.current.offsetWidth) || 360, o = info.offset.x, v = info.velocity.x;
+    if (o < -SWIPE_TH || (v < -650 && o < -28)) {
+      animateMV(x, -w - 30, { duration: 0.2, ease: "easeIn", onComplete: () => remove(t.id) });
+    } else if (o > SWIPE_TH || (v > 650 && o > 28)) {
+      toggleVoid(t.id);
+      animateMV(x, 0, ROW_SPRING);
+    } else animateMV(x, 0, ROW_SPRING);
+  };
+  const title = t.note || t.category;
+  const onKey = e => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setEditing(t); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); remove(t.id); }
+    else if (e.key === "x" || e.key === "X") { e.preventDefault(); toggleVoid(t.id); }
+  };
   return (
-    <li className={"tx-in flex items-center gap-3 " + (card ? "p-3.5 rounded-[24px]" : "py-3")} style={card ? { background: "var(--surface)" } : undefined}>
-      <CatIcon cat={t.category} />
-      <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-medium truncate">{t.note || t.category}</p>
-        <p className="text-xs truncate" style={{ color: "var(--muted)" }}>{t.category} · {prettyDate(t.date)}</p>
-      </div>
-      <div className="text-right shrink-0">
-        <p className="num text-[15px] font-semibold" style={{ color: isIn ? "var(--in)" : "var(--out)" }}>{isIn ? "+" : "−"} {fmt(t.amount)}</p>
-        <div className="flex justify-end gap-1 mt-0.5">
-          <button onClick={() => setEditing(t)} aria-label={"Edit " + (t.note || t.category)} className="p-1 rounded-lg" style={{ color: "var(--muted)" }}><Icon name="edit" size={14} /></button>
-          <button onClick={() => remove(t.id)} aria-label={"Delete " + (t.note || t.category)} className="p-1 rounded-lg" style={{ color: "var(--muted)" }}><Icon name="trash" size={14} /></button>
+    <motion.li layout={false} exit={{ height: 0, opacity: 0, paddingBottom: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }} style={{ overflow: "hidden", paddingBottom: card ? 10 : 0, borderColor: "var(--line)" }}>
+      <div ref={box} className={"tx-fade relative overflow-hidden " + (card ? "rounded-[24px]" : "")}>
+        <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between pointer-events-none">
+          <motion.div className="h-full grid place-items-center overflow-hidden" style={{ width: leftW, borderRadius: 999, background: cut ? "#d4d4d8" : "#b7e4c7", color: cut ? "#27272a" : "#0b3d1f" }}>
+            <motion.span style={{ opacity: leftIco, scale: leftSc, display: "grid" }}><Icon name={cut ? "undo" : "check"} size={22} stroke={2.2} /></motion.span>
+          </motion.div>
+          <motion.div className="h-full grid place-items-center overflow-hidden" style={{ width: rightW, borderRadius: 999, background: "#f2b8b5", color: "#601410" }}>
+            <motion.span style={{ opacity: rightIco, scale: rightSc, display: "grid" }}><Icon name="trash" size={22} stroke={2} /></motion.span>
+          </motion.div>
         </div>
+        <motion.div
+          data-no-swipe role="button" tabIndex={0} onKeyDown={onKey}
+          onPointerDown={() => { moved.current = false; }} onDragStart={() => { moved.current = true; }} onClick={() => { if (!moved.current) setEditing(t); }}
+          aria-label={`${title}, ${isIn ? "income" : "expense"} ${fmt(t.amount)}${cut ? ", crossed out" : ""}. Enter to edit, Delete to remove, X to cross out`}
+          drag="x" dragDirectionLock dragMomentum={false} dragElastic={0} onDragEnd={end}
+          className={"relative flex items-center gap-3 " + (card ? "p-3.5 rounded-[24px]" : "py-3")}
+          style={{ x, background: "var(--surface)", touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none", cursor: "grab", outlineOffset: -2 }}
+        >
+          <span style={{ opacity: cut ? 0.5 : 1, transition: "opacity .3s", display: "contents" }}>
+            <CatIcon cat={t.category} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-medium truncate"><span className={"strike" + (cut ? " on" : "")}>{title}</span></p>
+              <p className="text-xs truncate" style={{ color: "var(--muted)" }}>{t.category} · {prettyDate(t.date)}{cut ? " · Not counted" : ""}</p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="num text-[15px] font-semibold" style={{ color: isIn ? "var(--in)" : "var(--out)" }}><span className={"strike" + (cut ? " on" : "")}>{isIn ? "+" : "−"} {fmt(t.amount)}</span></p>
+            </div>
+          </span>
+        </motion.div>
       </div>
-    </li>
+    </motion.li>
   );
 }
 const TxList = ({ items, cards, ...p }) => (
-  <ul className={cards ? "flex flex-col gap-2.5" : "divide-y"} style={{ borderColor: "var(--line)" }}>
-    {items.map(t => <TxRow key={t.id} t={t} card={cards} {...p} />)}
+  <ul className={cards ? "flex flex-col" : "divide-y"} style={{ borderColor: "var(--line)" }}>
+    <AnimatePresence initial={false}>{items.map(t => <TxRow key={t.id} t={t} card={cards} {...p} />)}</AnimatePresence>
   </ul>
 );
 
 /* ---------- home ---------- */
 const DARK_VARS = { "--bg": "#0c0c0e", "--fg-inv": "#111111", "--surface": "#222226", "--surface-2": "#2e2e33", "--line": "#34343a", "--fg": "#ffffff", "--muted": "#9a9aa3" };
 const heroBtn = { background: "linear-gradient(180deg,#2e2e32,#151517)", border: "1px solid #3a3a40", color: "#fff", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" };
-function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, remove, headerProps, currency, setCurrency, rate }) {
+function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, remove, toggleVoid, headerProps, currency, setCurrency, rate }) {
   const [limit, setLimit] = useState(8);
   const items = sorted.slice(0, limit);
   const other = currency === "INR" ? "USD" : "INR";
@@ -878,12 +960,18 @@ function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, r
       </div>
       </div>
       <section aria-label="Transaction history">
-        <div className="flex items-center justify-between px-1 mb-3">
+        <div className="flex items-baseline justify-between px-1 mb-3">
           <h2 className="text-[17px] font-medium" style={{ fontFamily: "var(--font-display)" }}>Transactions</h2>
-          <button onClick={() => setLimit(limit > 8 ? 8 : 30)} className="text-sm" style={{ color: "var(--muted)" }}>{limit > 8 ? "Show less" : "View all"}</button>
+          {items.length > 0 && <span className="text-xs" style={{ color: "var(--muted)" }}>Swipe right to cross out, left to delete</span>}
         </div>
-        {items.length ? <TxList cards items={items} fmt={fmt} setEditing={setEditing} remove={remove} /> : <p className="py-8 text-center text-sm" style={{ color: "var(--muted)" }}>No transactions yet. Tap + to add your first one.</p>}
-        {limit > 8 && limit < sorted.length && <button onClick={() => setLimit(limit + 30)} className="w-full mt-3 rounded-2xl py-3 text-sm font-medium" style={{ background: "var(--surface)", color: "var(--muted)" }}>Show more</button>}
+        {items.length ? <TxList cards items={items} fmt={fmt} setEditing={setEditing} remove={remove} toggleVoid={toggleVoid} /> : <p className="py-8 text-center text-sm" style={{ color: "var(--muted)" }}>No transactions yet. Tap + to add your first one.</p>}
+        {sorted.length > 8 && (
+          <div className="mt-2 flex flex-col gap-2.5">
+            {limit === 8 && <button onClick={() => setLimit(30)} className="w-full h-12 rounded-full inline-flex items-center justify-center gap-2 text-sm font-semibold" style={{ background: "var(--fg)", color: "var(--fg-inv)" }}>View all {sorted.length} transactions<Icon name="chev" size={16} stroke={2.2} /></button>}
+            {limit > 8 && limit < sorted.length && <button onClick={() => setLimit(limit + 30)} className="w-full h-12 rounded-full inline-flex items-center justify-center gap-2 text-sm font-semibold" style={{ background: "var(--fg)", color: "var(--fg-inv)" }}>Show more<Icon name="chev" size={16} stroke={2.2} /></button>}
+            {limit > 8 && <button onClick={() => setLimit(8)} className="w-full h-11 rounded-full text-sm font-medium" style={{ background: "var(--surface)", color: "var(--muted)" }}>Show less</button>}
+          </div>
+        )}
       </section>
     </div>
   );
@@ -1358,7 +1446,7 @@ function Calc({ draft, save, remove, sym, currency, rate, toInr, toDisplay, setT
 }
 
 /* ---------- calendar ---------- */
-function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
+function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove, toggleVoid }) {
   const sel = parse(calDate);
   const [view, setView] = useState({ y: sel.getFullYear(), m: sel.getMonth() });
   const byDay = useMemo(() => { const o = {}; txs.forEach(t => { (o[t.date] = o[t.date] || []).push(t); }); return o; }, [txs]);
@@ -1366,8 +1454,8 @@ function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
   const cells = []; for (let i = 0; i < first.getDay(); i++) cells.push(null); for (let d = 1; d <= dim; d++) cells.push(d);
   const shift = n => { const d = new Date(view.y, view.m + n, 1); setView({ y: d.getFullYear(), m: d.getMonth() }); };
   const list = byDay[calDate] || [];
-  const spent = list.filter(t => t.type === "out").reduce((s, t) => s + t.amount, 0);
-  const earned = list.filter(t => t.type === "in").reduce((s, t) => s + t.amount, 0);
+  const spent = list.filter(t => t.type === "out" && !t.void).reduce((s, t) => s + t.amount, 0);
+  const earned = list.filter(t => t.type === "in" && !t.void).reduce((s, t) => s + t.amount, 0);
   const tI = todayIso();
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-6 md:items-start">
@@ -1410,7 +1498,7 @@ function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove }) {
           <div className="rounded-2xl p-3" style={{ background: "var(--surface-2)" }}><p className="text-xs" style={{ color: "var(--muted)" }}>Spent</p><p className="num font-semibold break-words" style={{ color: "var(--out)" }}>{fmt(spent)}</p></div>
           <div className="rounded-2xl p-3" style={{ background: "var(--surface-2)" }}><p className="text-xs" style={{ color: "var(--muted)" }}>Earned</p><p className="num font-semibold break-words" style={{ color: "var(--in)" }}>{fmt(earned)}</p></div>
         </div>
-        {list.length ? <TxList items={list} fmt={fmt} setEditing={setEditing} remove={remove} /> : <p className="py-6 text-center text-sm" style={{ color: "var(--muted)" }}>Nothing recorded on this day.</p>}
+        {list.length ? <TxList items={list} fmt={fmt} setEditing={setEditing} remove={remove} toggleVoid={toggleVoid} /> : <p className="py-6 text-center text-sm" style={{ color: "var(--muted)" }}>Nothing recorded on this day.</p>}
       </Card>
     </div>
   );
