@@ -172,8 +172,8 @@ function evaluate(expr) {
 
 /* ---------- app ---------- */
 /* ---------- swipe back ---------- */
-const THEME_DARK = { "--bg": "#0c0c0e", "--surface": "#161618", "--surface-2": "#222226", "--line": "#2d2d33", "--fg": "#ffffff", "--muted": "#8e8e98", "--fg-inv": "#111111" };
-const THEME_LIGHT = { "--bg": "#fafafa", "--surface": "#f0f0f1", "--surface-2": "#e6e6e8", "--line": "#e4e4e7", "--fg": "#0e0e10", "--muted": "#74747e", "--fg-inv": "#ffffff" };
+const THEME_DARK = { "--bg": "#0c0c0e", "--surface": "#161618", "--surface-2": "#222226", "--line": "#2d2d33", "--fg": "#ffffff", "--muted": "#8e8e98", "--fg-inv": "#111111", "--row-bd": "#000000", "--row-sh": "rgba(255,255,255,.14)" };
+const THEME_LIGHT = { "--bg": "#fafafa", "--surface": "#f0f0f1", "--surface-2": "#e6e6e8", "--line": "#e4e4e7", "--fg": "#0e0e10", "--muted": "#74747e", "--fg-inv": "#ffffff", "--row-bd": "#0e0e10", "--row-sh": "rgba(255,255,255,.95)" };
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const SPRING = { type: "spring", stiffness: 420, damping: 40, mass: 0.9 };
 const BLOCK = "input,select,textarea,.overflow-x-auto,[data-no-swipe]";
@@ -470,58 +470,52 @@ function TabBar({ tabs, tab, go }) {
 
 /* ---------- launch splash ---------- */
 const SPLASH_NAME = "Pocket Money Manager";
-const SPLASH_ITEMS = [
-  { k: "n1", kind: "note", x: -58, y: -104, r: -16, d: 0.62 },
-  { k: "n2", kind: "note", x: 2, y: -138, r: 5, d: 0.74 },
-  { k: "n3", kind: "note", x: 60, y: -98, r: 15, d: 0.86 },
-  { k: "c1", kind: "coin", x: -28, y: -70, r: 0, d: 0.96 },
-  { k: "c2", kind: "coin", x: 34, y: -62, r: 0, d: 1.04 },
-  { k: "c3", kind: "coin", x: 84, y: -48, r: 0, d: 1.12 },
-];
+const Coin3D = ({ w, sym, cd, i }) => {
+  const t = Math.max(5, Math.round(w * 0.2)), N = 8;
+  return (
+    <span className="c3" aria-hidden="true" style={{ width: w, height: w, "--cw": w + "px", "--ct": (t / 2 + 0.6) + "px", animationDuration: cd + "s", animationDelay: -(i * 0.55) + "s" }}>
+      {Array.from({ length: N }, (_, k) => (
+        <span key={k} className="c3-e" style={{ transform: "translateZ(" + (-t / 2 + t * k / (N - 1)).toFixed(2) + "px)", background: k % 2 ? "#e6a020" : "#b3650a" }} />
+      ))}
+      <span className="c3-f c3-front"><i>{sym}</i></span>
+      <span className="c3-f c3-back"><i>{sym}</i></span>
+    </span>
+  );
+};
 function Splash({ onDone, calm }) {
+  const [sk, setSk] = useState(false);
   useEffect(() => {
-    const t = setTimeout(onDone, calm ? 1700 : 3100);
+    const t1 = calm ? 0 : setTimeout(() => setSk(true), 1850);
+    const t2 = setTimeout(onDone, calm ? 1300 : 2300);
     const skip = () => onDone();
     window.addEventListener("keydown", skip);
-    return () => { clearTimeout(t); window.removeEventListener("keydown", skip); };
+    return () => { clearTimeout(t1); clearTimeout(t2); window.removeEventListener("keydown", skip); };
   }, []);
+  const d = (n) => ({ animationDelay: n + "s" });
   return (
     <motion.div
-      role="status" aria-label="Pocket Money Manager is starting"
-      onClick={onDone}
-      initial={false} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#0c0c0e", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#fff", overflow: "hidden", touchAction: "manipulation", cursor: "pointer", paddingTop: "env(safe-area-inset-top, 0px)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      role="status" aria-label="Pocket Money Manager is starting" onClick={onDone}
+      className={"sp2" + (sk ? " sk" : "")}
+      initial={false} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}
     >
-      <div aria-hidden="true" className="sp-bg" />
-      <div style={{ position: "relative", width: 140, height: 112, marginTop: 40 }}>
-        <div className="sp-glow" />
-        <div className="sp-wallet" style={{ position: "absolute", inset: 0 }}>
-          <svg width="140" height="112" viewBox="0 0 140 112" style={{ position: "absolute", inset: 0 }} aria-hidden="true">
-            <defs>
-              <linearGradient id="sp-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#15803d" /><stop offset="1" stopColor="#0f5f2c" /></linearGradient>
-            </defs>
-            <rect x="4" y="14" width="132" height="94" rx="20" fill="url(#sp-back)" />
-          </svg>
-          {SPLASH_ITEMS.map(it => (
-            <span key={it.k} className={"sp-item sp-" + it.kind} style={{ "--x": it.x + "px", "--y": it.y + "px", "--r": it.r + "deg", animationDelay: (calm ? 0 : it.d) + "s" }}>₹</span>
-          ))}
-          <svg width="140" height="112" viewBox="0 0 140 112" style={{ position: "absolute", inset: 0 }} aria-hidden="true">
-            <defs>
-              <linearGradient id="sp-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#34d874" /><stop offset="1" stopColor="#16a34a" /></linearGradient>
-            </defs>
-            <rect x="0" y="40" width="140" height="68" rx="22" fill="url(#sp-front)" />
-            <path d="M14 52h112" stroke="rgba(255,255,255,.28)" strokeWidth="2" strokeLinecap="round" />
-            <rect x="94" y="62" width="46" height="28" rx="14" fill="#0f5f2c" />
-            <circle cx="112" cy="76" r="5.5" fill="#fff" />
-          </svg>
-        </div>
+      <div className="sp2-brand">
+        <div className="sp2-icon sp2-in" style={d(0)}><Icon name="wallet" size={40} /></div>
+        <div className="sp2-coin sp2-in" style={d(0.14)}><Coin3D w={46} sym="₹" cd={1.15} i={0} /></div>
+        <h1 className="sp2-name sp2-fade" style={d(0.4)} aria-label={SPLASH_NAME}>{SPLASH_NAME}</h1>
+        <p className="sp2-cap sp2-fade" style={d(0.6)}>Track cash &amp; cards</p>
       </div>
-      <h1 aria-label={SPLASH_NAME} style={{ margin: "34px 0 0", fontFamily: "var(--font-display)", fontWeight: 600, fontSize: "clamp(26px, 8vw, 36px)", letterSpacing: "-0.01em", lineHeight: 1.2, textAlign: "center", padding: "0 16px" }}>
-        {SPLASH_NAME.split("").map((c, i) => (
-          <span key={i} aria-hidden="true" className="sp-ch" style={{ animationDelay: (calm ? 0.1 : 1.3 + i * 0.035) + "s" }}><span className="sp-chi" style={{ animationDelay: (calm ? 0.1 : 1.3 + i * 0.035) + "s" }}>{c === " " ? "\u00a0" : c}</span></span>
+      <div className="sp2-skel" aria-hidden="true">
+        <div className="sk-hero">
+          <i className="sk-b" style={{ width: 92, height: 10, marginTop: 84 }} />
+          <i className="sk-b" style={{ width: 196, height: 38, marginTop: 18 }} />
+          <i className="sk-b" style={{ width: 72, height: 10, marginTop: 16 }} />
+          <div className="sk-acts"><i className="sk-pill" /><i className="sk-pill sk-round" /><i className="sk-pill" /></div>
+        </div>
+        <div className="sk-two"><i className="sk-card" /><i className="sk-card" /></div>
+        {[0, 1, 2].map(n => (
+          <div key={n} className="sk-row"><i className="sk-dot" /><div><i className="sk-l" style={{ width: 90 }} /><i className="sk-l" style={{ width: 140, height: 8, marginTop: 8 }} /></div><i className="sk-l" style={{ width: 54, marginLeft: "auto" }} /></div>
         ))}
-      </h1>
-      <p className="sp-tag" style={{ margin: "10px 0 0", fontSize: 13, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(255,255,255,.55)", animationDelay: (calm ? 0.3 : 2.15) + "s" }}>Every rupee, in its place</p>
+      </div>
     </motion.div>
   );
 }
@@ -762,7 +756,7 @@ function Header({ currency, setCurrency, rate, setRate, open, setOpen, hero, ope
               className="px-3 py-1.5 whitespace-nowrap rounded-full text-xs font-semibold transition-colors" style={{ background: currency === c ? "var(--fg)" : "transparent", color: currency === c ? "#111" : "var(--muted)" }}>{l}</button>
           ))}
         </div>
-        <button onClick={() => { setOpen(!open); setCredits(false); }} aria-label="Settings" aria-expanded={open} className="h-9 w-9 grid place-items-center rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--muted)" }}><Icon name="gear" size={17} /></button>
+        <button onClick={() => { setOpen(!open); setCredits(false); }} aria-label="Settings" aria-expanded={open} className="h-10 w-10 grid place-items-center rounded-full border" style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--muted)" }}><Icon name="gear" size={17} /></button>
       </div>
       {open && <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />}
       <AnimatePresence>
@@ -877,13 +871,13 @@ function TxRow({ t, fmt, setEditing, remove, toggleVoid, card }) {
     else if (e.key === "x" || e.key === "X") { e.preventDefault(); toggleVoid(t.id); }
   };
   return (
-    <motion.li layout={false} exit={{ height: 0, opacity: 0, paddingBottom: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }} style={{ overflow: "hidden", paddingBottom: card ? 10 : 0, borderColor: "var(--line)" }}>
+    <motion.li layout={false} exit={{ height: 0, opacity: 0, paddingBottom: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }} style={{ overflow: "hidden", paddingBottom: card ? 8 : 0, borderColor: "var(--line)" }}>
       <div ref={box} className={"tx-fade relative overflow-hidden " + (card ? "rounded-[24px]" : "")}>
         <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between pointer-events-none">
-          <motion.div className="h-full grid place-items-center overflow-hidden" style={{ width: leftW, borderRadius: 999, background: cut ? "#d4d4d8" : "#b7e4c7", color: cut ? "#27272a" : "#0b3d1f" }}>
+          <motion.div className="h-full grid place-items-center overflow-hidden" style={{ width: leftW, borderRadius: 999, background: "#22c55e", color: "#04210f", boxShadow: "0 0 10px rgba(34,197,94,.45)" }}>
             <motion.span style={{ opacity: leftIco, scale: leftSc, display: "grid" }}><Icon name={cut ? "undo" : "check"} size={22} stroke={2.2} /></motion.span>
           </motion.div>
-          <motion.div className="h-full grid place-items-center overflow-hidden" style={{ width: rightW, borderRadius: 999, background: "#f2b8b5", color: "#601410" }}>
+          <motion.div className="h-full grid place-items-center overflow-hidden" style={{ width: rightW, borderRadius: 999, background: "#ef4444", color: "#ffffff", boxShadow: "0 0 10px rgba(239,68,68,.45)" }}>
             <motion.span style={{ opacity: rightIco, scale: rightSc, display: "grid" }}><Icon name="trash" size={22} stroke={2} /></motion.span>
           </motion.div>
         </div>
@@ -892,8 +886,8 @@ function TxRow({ t, fmt, setEditing, remove, toggleVoid, card }) {
           onPointerDown={() => { moved.current = false; }} onDragStart={() => { moved.current = true; }} onClick={() => { if (!moved.current) setEditing(t); }}
           aria-label={`${title}, ${isIn ? "income" : "expense"} ${fmt(t.amount)}${cut ? ", crossed out" : ""}. Enter to edit, Delete to remove, X to cross out`}
           drag="x" dragDirectionLock dragMomentum={false} dragElastic={0} onDragEnd={end}
-          className={"relative flex items-center gap-3 " + (card ? "p-3.5 rounded-[24px]" : "py-3")}
-          style={{ x, background: "var(--surface)", touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none", cursor: "grab", outlineOffset: -2 }}
+          className={"relative flex items-center gap-4 " + (card ? "p-4 rounded-[24px]" : "py-4")}
+          style={{ x, background: "var(--surface)", border: "1px solid var(--row-bd)", boxShadow: "inset 0 0 0 1px var(--row-sh)", touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none", cursor: "grab", outlineOffset: -2 }}
         >
           <span style={{ opacity: cut ? 0.5 : 1, transition: "opacity .3s", display: "contents" }}>
             <CatIcon cat={t.category} />
@@ -902,7 +896,7 @@ function TxRow({ t, fmt, setEditing, remove, toggleVoid, card }) {
               <p className="text-xs truncate" style={{ color: "var(--muted)" }}>{t.category} · {prettyDate(t.date)}{cut ? " · Not counted" : ""}</p>
             </div>
             <div className="text-right shrink-0">
-              <p className="num text-[15px] font-semibold" style={{ color: isIn ? "var(--in)" : "var(--out)" }}><span className={"strike" + (cut ? " on" : "")}>{isIn ? "+" : "−"} {fmt(t.amount)}</span></p>
+              <p className="num text-[15px] font-semibold" style={{ color: isIn ? "var(--in)" : "var(--out)" }}><span className={"strike" + (cut ? " on" : "")}><Amt v={(isIn ? "+ " : "− ") + fmt(t.amount)} /></span></p>
             </div>
           </span>
         </motion.div>
@@ -910,6 +904,17 @@ function TxRow({ t, fmt, setEditing, remove, toggleVoid, card }) {
     </motion.li>
   );
 }
+/* money shown as rupees first: whole number full size, symbol a step down, decimals smaller and muted */
+const Amt = ({ v, dec = 0.56, symScale = 0.8 }) => {
+  const m = /^([+\u2212-]?\s*)([^\d\s.,+\u2212-]*)\s*([\d,]+)(\.\d+)?(.*)$/.exec(String(v));
+  if (!m) return <>{v}</>;
+  return (
+    <>
+      {m[1]}{m[2] && <span style={{ fontSize: symScale + "em", fontWeight: 600 }}>{m[2]}</span>}{m[3]}
+      {m[4] && <span style={{ fontSize: dec + "em", fontWeight: 600, opacity: 0.72, letterSpacing: "0.01em" }}>{m[4]}</span>}{m[5]}
+    </>
+  );
+};
 const TxList = ({ items, cards, ...p }) => (
   <ul className={cards ? "flex flex-col" : "divide-y"} style={{ borderColor: "var(--line)" }}>
     <AnimatePresence initial={false}>{items.map(t => <TxRow key={t.id} t={t} card={cards} {...p} />)}</AnimatePresence>
@@ -925,22 +930,22 @@ function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, r
   const other = currency === "INR" ? "USD" : "INR";
   const otherStr = other === "USD" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(balance / rate) : new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(balance);
   return (
-    <div className="flex flex-col gap-5 md:grid md:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] md:gap-6 md:items-start">
-      <div className="flex flex-col gap-5">
-      <div className="relative rounded-[40px] px-5 pt-5 pb-6 text-white" style={{ ...DARK_VARS, background: "linear-gradient(180deg,#303033 0%,#0d0d0e 34%,#000 100%)", boxShadow: "0 18px 40px rgba(0,0,0,.22)" }}>
+    <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] md:gap-8 md:items-start">
+      <div className="flex flex-col gap-6">
+      <div className="relative rounded-[40px] px-6 pt-6 pb-8 text-white" style={{ ...DARK_VARS, background: "linear-gradient(180deg,#303033 0%,#0d0d0e 34%,#000 100%)", boxShadow: "0 18px 40px rgba(0,0,0,.22)" }}>
         <Header {...headerProps} hero />
-        <div className="text-center mt-9">
-          <p className="text-[17px]" style={{ color: "#e4e4e7" }}>Wallet balance</p>
-          <motion.p key={fmt(balance)} initial={{ opacity: 0.5, y: 4 }} animate={{ opacity: 1, y: 0 }} className="num font-bold leading-none mt-3 inline-block max-w-full break-words"
-            style={{ fontSize: "clamp(34px, 11.5vw, 54px)", backgroundImage: "linear-gradient(90deg,#ffffff 0%,#ffffff 50%,#74747a 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent" }}>{fmt(balance)}</motion.p>
-          <div className="mt-3">
+        <div className="text-center mt-10">
+          <p className="text-base" style={{ color: "#d4d4d8" }}>Wallet balance</p>
+          <motion.p key={fmt(balance)} initial={{ opacity: 0.5, y: 4 }} animate={{ opacity: 1, y: 0 }} className="num font-bold leading-none mt-2 inline-block max-w-full break-words"
+            style={{ fontSize: "clamp(34px, 11.5vw, 54px)", backgroundImage: "linear-gradient(90deg,#ffffff 0%,#ffffff 50%,#74747a 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent" }}><Amt v={fmt(balance)} dec={0.5} symScale={0.72} /></motion.p>
+          <div className="mt-4">
             <button onClick={() => setCurrency(other)} aria-label={"Show balance in " + other} className="inline-flex items-center gap-2 text-[15px] rounded-full px-2 py-1" style={{ color: "#d4d4d8" }}>
-              <span className="num">{otherStr}</span>
+              <span className="num"><Amt v={otherStr} dec={0.72} symScale={0.9} /></span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" /></svg>
             </button>
           </div>
         </div>
-        <div className="flex items-center justify-center gap-3 mt-9">
+        <div className="flex items-center justify-center gap-4 mt-10">
           <button onClick={() => startAdd("in")} className="flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium" style={heroBtn}><Icon name="up" size={16} className="rotate-180" />Income</button>
           <button onClick={() => startAdd("out")} aria-label="Add transaction" className="h-14 w-14 shrink-0 rounded-full grid place-items-center" style={heroBtn}><Icon name="plus" size={26} stroke={1.6} /></button>
           <button onClick={() => startAdd("out")} className="flex items-center justify-center gap-2 rounded-full h-12 flex-1 max-w-[132px] text-sm font-medium" style={heroBtn}><Icon name="up" size={16} />Expense</button>
@@ -949,18 +954,18 @@ function Home({ sorted, fmt, balance, totalIn, totalOut, startAdd, setEditing, r
           <span className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium" style={{ ...heroBtn, borderColor: "#34343a" }}><i className="h-1.5 w-1.5 rounded-full" style={{ background: "#22c55e" }} />Saved on this device</span>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-4">
         {[["Money in", totalIn, "var(--in)", "down"], ["Money out", totalOut, "var(--out)", "up"]].map(([l, v, col, ic]) => (
           <div key={l} className="rounded-[28px] p-4 min-w-0" style={{ background: "var(--surface)" }}>
-            <span className="h-9 w-9 rounded-xl grid place-items-center" style={{ background: col === "var(--in)" ? "#22c55e22" : "#ef444422", color: col }}><Icon name={ic} size={18} /></span>
-            <p className="text-xs mt-3" style={{ color: "var(--muted)" }}>{l}</p>
-            <p className="num text-lg font-semibold mt-0.5 break-words">{fmt(v)}</p>
+            <span className="h-10 w-10 rounded-xl grid place-items-center" style={{ background: col === "var(--in)" ? "#22c55e22" : "#ef444422", color: col }}><Icon name={ic} size={18} /></span>
+            <p className="num text-xl font-semibold mt-4 break-words" style={{ lineHeight: "32px" }}><Amt v={fmt(v)} /></p>
+            <p className="text-xs" style={{ color: "var(--muted)", lineHeight: "16px" }}>{l}</p>
           </div>
         ))}
       </div>
       </div>
       <section aria-label="Transaction history">
-        <div className="flex items-baseline justify-between px-1 mb-3">
+        <div className="flex items-baseline justify-between px-1 mb-4">
           <h2 className="text-[17px] font-medium" style={{ fontFamily: "var(--font-display)" }}>Transactions</h2>
           {items.length > 0 && <span className="text-xs" style={{ color: "var(--muted)" }}>Swipe right to cross out, left to delete</span>}
         </div>
@@ -1302,7 +1307,7 @@ const Key = React.memo(function Key({ k, kind, type, h }) {
   const light = kind === "op" || kind === "eq", fn = kind === "fn", inc = type === "in";
   return (
     <button type="button" aria-label={k === "⌫" ? "Backspace" : k === "C" ? "Clear" : k}
-      className={"key-btn num h-[50px] rounded-full text-xl font-medium " + (kind === "wide" ? "col-span-2" : "") + (light ? " key-light" : "")}
+      className={"key-btn num h-12 rounded-full text-xl font-medium " + (kind === "wide" ? "col-span-2" : "") + (light ? " key-light" : "")}
       style={{ background: light ? "#ffffff" : fn ? (inc ? "#22c55e" : "#ef4444") : "var(--surface-2)", color: light ? "#111111" : fn ? (inc ? "#052e12" : "#ffffff") : "var(--fg)", boxShadow: fn ? `0 0 16px ${inc ? "rgba(34,197,94,.35)" : "rgba(239,68,68,.35)"}` : "none" }}
       onPointerDown={e => h.current.keyDown(e, k)} onPointerUp={e => h.current.keyUp(e, k)} onPointerLeave={() => h.current.keyAbort()} onPointerCancel={() => h.current.keyAbort()}
       onClick={e => { if (e.detail === 0) h.current.onKey(k); }}>{k}</button>
@@ -1495,10 +1500,10 @@ function Cal({ txs, fmt, calDate, setCalDate, startAdd, setEditing, remove, togg
           <button onClick={() => startAdd("out", calDate)} className="shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold" style={{ background: "var(--fg)", color: "#111" }}><Icon name="plus" size={16} />Add entry</button>
         </div>
         <div className="grid grid-cols-2 gap-2 mt-4">
-          <div className="rounded-2xl p-3" style={{ background: "var(--surface-2)" }}><p className="text-xs" style={{ color: "var(--muted)" }}>Spent</p><p className="num font-semibold break-words" style={{ color: "var(--out)" }}>{fmt(spent)}</p></div>
-          <div className="rounded-2xl p-3" style={{ background: "var(--surface-2)" }}><p className="text-xs" style={{ color: "var(--muted)" }}>Earned</p><p className="num font-semibold break-words" style={{ color: "var(--in)" }}>{fmt(earned)}</p></div>
+          <div className="rounded-2xl p-4" style={{ background: "var(--surface-2)" }}><p className="num text-lg font-semibold break-words" style={{ color: "var(--out)", lineHeight: "24px" }}><Amt v={fmt(spent)} /></p><p className="text-xs mt-1" style={{ color: "var(--muted)" }}>Spent</p></div>
+          <div className="rounded-2xl p-4" style={{ background: "var(--surface-2)" }}><p className="num text-lg font-semibold break-words" style={{ color: "var(--in)", lineHeight: "24px" }}><Amt v={fmt(earned)} /></p><p className="text-xs mt-1" style={{ color: "var(--muted)" }}>Earned</p></div>
         </div>
-        {list.length ? <TxList items={list} fmt={fmt} setEditing={setEditing} remove={remove} toggleVoid={toggleVoid} /> : <p className="py-6 text-center text-sm" style={{ color: "var(--muted)" }}>Nothing recorded on this day.</p>}
+        {list.length ? <TxList cards items={list} fmt={fmt} setEditing={setEditing} remove={remove} toggleVoid={toggleVoid} /> : <p className="py-6 text-center text-sm" style={{ color: "var(--muted)" }}>Nothing recorded on this day.</p>}
       </Card>
     </div>
   );
@@ -1616,7 +1621,7 @@ function Stats({ txs, fmt, compact, toDisplay, sym, cloudProps }) {
       <Card className="p-5">
         <div className="flex items-start justify-between gap-3 mb-3">
           <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Spend trend</h2>
-          <div className="text-right min-w-0"><p className="num text-xl font-bold break-words">{fmt(spend.total)}</p><p className="text-[11px]" style={{ color: "var(--muted)" }}>Total spent{spendCat ? " · " + spendCat : ""}</p></div>
+          <div className="text-right min-w-0"><p className="num text-xl font-bold break-words"><Amt v={fmt(spend.total)} /></p><p className="text-[11px]" style={{ color: "var(--muted)" }}>Total spent{spendCat ? " · " + spendCat : ""}</p></div>
         </div>
         <Chips options={OUT_CATS} value={spendCat} onChange={setSpendCat} color="#ef4444" onColor="#fff" label="Filter spending by category" />
         <div className="glow-red relative" style={{ height: 210 }}>
@@ -1638,7 +1643,7 @@ function Stats({ txs, fmt, compact, toDisplay, sym, cloudProps }) {
       <Card className="p-5">
         <div className="flex items-start justify-between gap-3 mb-3">
           <h2 className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Earnings &amp; income</h2>
-          <div className="text-right min-w-0"><p className="num text-xl font-bold break-words">{fmt(earn.total)}</p><p className="text-[11px]" style={{ color: "var(--muted)" }}>Total earned{earnCat ? " · " + earnCat : ""}</p></div>
+          <div className="text-right min-w-0"><p className="num text-xl font-bold break-words"><Amt v={fmt(earn.total)} /></p><p className="text-[11px]" style={{ color: "var(--muted)" }}>Total earned{earnCat ? " · " + earnCat : ""}</p></div>
         </div>
         <Chips options={IN_CATS} value={earnCat} onChange={setEarnCat} color="#22c55e" onColor="#052e12" label="Filter income by source" />
         <div className="glow-green relative" style={{ height: 210 }}>

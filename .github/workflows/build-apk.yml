@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -37,3 +40,11 @@ jobs:
           name: PocketMoneyManager-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish APK to the "latest" release (direct download, no zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk PocketMoneyManager.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest APK" --notes "Debug build of the newest commit on main. Install PocketMoneyManager.apk on Android." --latest
+          gh release upload latest PocketMoneyManager.apk --clobber
